@@ -12,7 +12,6 @@ const ERROR_MESSAGES: Record<string, string> = {
   google_failed: 'No se pudo completar el inicio de sesión con Google. Inténtalo de nuevo.',
   email_not_verified: 'Tu correo de Google no está verificado.',
   account_inactive: 'Tu cuenta no está activa. Comunícate con la administración.',
-  account_disabled: 'Tu cuenta está inhabilitada y no puedes iniciar sesión.',
 };
 
 /**

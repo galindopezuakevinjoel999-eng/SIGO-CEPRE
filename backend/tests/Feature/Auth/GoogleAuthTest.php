@@ -147,8 +147,10 @@ class GoogleAuthTest extends TestCase
         $this->assertSame(0, User::count());
     }
 
-    public function test_un_estudiante_inhabilitado_no_puede_entrar(): void
+    public function test_un_estudiante_inhabilitado_por_faltas_si_puede_entrar(): void
     {
+        // La consecuencia oficial de la inhabilitación es no rendir el examen,
+        // no perder el acceso al sistema.
         User::factory()->create([
             'email' => 'ana@gmail.com',
             'role' => User::ROLE_ESTUDIANTE,
@@ -157,7 +159,10 @@ class GoogleAuthTest extends TestCase
         ]);
         $this->fakeGoogleUser();
 
-        $this->assertSame(['error' => 'account_disabled'], $this->runCallback());
+        $query = $this->runCallback();
+
+        $this->assertArrayHasKey('code', $query);
+        $this->postJson('/api/auth/google/exchange', ['code' => $query['code']])->assertOk();
     }
 
     public function test_una_cuenta_inactiva_no_puede_entrar(): void

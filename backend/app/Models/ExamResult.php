@@ -6,16 +6,21 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * Resultado de un estudiante en un examen (RF32). "rank" es el puesto general
- * y "rank_in_group" el puesto dentro de su grupo (A, B o C); los empates
- * comparten puesto (1, 1, 3). Ver ExamRanking.
+ * Resultado de un estudiante en un examen (RF32).
+ *
+ *  correct / wrong / blank / score   sobre las 60 preguntas que puntúan.
+ *  tiebreak_correct                  aciertos en quechua (61–62) del segundo examen; solo desempate.
+ *  courses                           el mismo desglose por curso (ExamResultCourse).
+ *  rank / rank_in_group / rank_in_career  puestos en el examen; los empates comparten
+ *                                    puesto (1, 1, 3). Ver ExamRanking.
  */
 class ExamResult extends Model
 {
     use HasFactory;
 
     protected $fillable = [
-        'exam_id', 'student_id', 'correct', 'wrong', 'blank', 'score', 'group', 'career_id', 'rank', 'rank_in_group', 'rank_in_career',
+        'exam_id', 'student_id', 'theme', 'answers', 'correct', 'wrong', 'blank', 'score', 'tiebreak_correct',
+        'group', 'career_id', 'rank', 'rank_in_group', 'rank_in_career',
     ];
 
     protected $casts = [
@@ -23,6 +28,7 @@ class ExamResult extends Model
         'wrong' => 'integer',
         'blank' => 'integer',
         'score' => 'float',
+        'tiebreak_correct' => 'integer',
         'rank' => 'integer',
         'rank_in_group' => 'integer',
         'rank_in_career' => 'integer',
@@ -42,5 +48,10 @@ class ExamResult extends Model
     public function student()
     {
         return $this->belongsTo(User::class, 'student_id');
+    }
+
+    public function courses()
+    {
+        return $this->hasMany(ExamResultCourse::class);
     }
 }

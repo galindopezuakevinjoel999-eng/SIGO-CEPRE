@@ -108,8 +108,37 @@ class FoundationSeederTest extends TestCase
         $this->assertTrue(Course::where('name', 'Razonamiento Matemático')->exists());
         $this->assertTrue(Course::whereNull('career_id')->count() === 12, 'Los cursos base son comunes a todas las carreras');
 
-        $this->assertSame(10, SystemSetting::getValue('max_absences'));
-        $this->assertSame(5, SystemSetting::getValue('absence_warning_1'));
+        // Reglas oficiales de asistencia y evaluación.
+        $this->assertSame(120, SystemSetting::getValue('attendance_min_minutes'));
+        $this->assertSame(20.0, SystemSetting::getValue('absence_warning_percent'));
+        $this->assertSame(30.0, SystemSetting::getValue('absence_max_percent'));
+        $this->assertSame([5.0, -0.1, 0.5], [
+            SystemSetting::getValue('exam_points_correct'), SystemSetting::getValue('exam_points_wrong'), SystemSetting::getValue('exam_points_blank'),
+        ]);
+        $this->assertSame('promedio', SystemSetting::getValue('final_score_policy'));
+        $this->assertSame(120.0, Semester::current()->min_admission_score);
+    }
+
+    public function test_elimina_la_configuracion_de_faltas_por_cantidad(): void
+    {
+        SystemSetting::setValue('max_absences', '10', 'integer');
+        SystemSetting::setValue('absence_warning_1', '5', 'integer');
+
+        $this->seed(FoundationSeeder::class);
+
+        $this->assertFalse(SystemSetting::whereIn('key', ['max_absences', 'absence_warning_1', 'absence_warning_2'])->exists());
+    }
+
+    public function test_reemplaza_los_puntos_provisionales_de_versiones_anteriores(): void
+    {
+        // Lo que dejaba el seeder antes de conocer los puntos oficiales.
+        SystemSetting::create(['key' => 'exam_points_correct', 'value' => null, 'type' => 'decimal']);
+        SystemSetting::create(['key' => 'exam_points_blank', 'value' => '0', 'type' => 'decimal']);
+
+        $this->seed(FoundationSeeder::class);
+
+        $this->assertSame(5.0, SystemSetting::getValue('exam_points_correct'));
+        $this->assertSame(0.5, SystemSetting::getValue('exam_points_blank'));
     }
 
     public function test_se_puede_ejecutar_dos_veces_sin_duplicar(): void
@@ -125,11 +154,13 @@ class FoundationSeederTest extends TestCase
 
     public function test_no_pisa_la_configuracion_del_administrador(): void
     {
-        SystemSetting::setValue('max_absences', '12', 'integer');
+        SystemSetting::setValue('absence_max_percent', '35', 'decimal');
+        SystemSetting::setValue('exam_points_wrong', '-0.25', 'decimal');
 
         $this->seed(FoundationSeeder::class);
 
-        $this->assertSame(12, SystemSetting::getValue('max_absences'));
+        $this->assertSame(35.0, SystemSetting::getValue('absence_max_percent'));
+        $this->assertSame(-0.25, SystemSetting::getValue('exam_points_wrong'));
     }
 
     public function test_fuera_de_local_no_crea_usuarios_ni_costo_de_prueba(): void

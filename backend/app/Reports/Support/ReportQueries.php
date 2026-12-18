@@ -6,8 +6,7 @@ use App\Models\Attendance;
 use App\Models\Enrollment;
 use App\Models\Payment;
 use App\Models\Semester;
-use App\Models\SystemSetting;
-use App\Models\User;
+use App\Services\AttendanceRules;
 use App\Services\PaymentService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -18,17 +17,18 @@ use Illuminate\Support\Collection;
  *
  * Definiciones:
  *  - Ingreso: suma de pagos validados.
- *  - Saldo de una matrícula: costo de matrícula − pagos validados.
+ *  - Saldo de una matrícula: total de la modalidad de pago − pagos validados.
  *  - Deudor: matrícula pendiente o aprobada (no rechazada) con saldo > 0.
  *  - Estado de pago: "pagado" (saldo 0), "parcial" (pagó algo, saldo > 0),
  *    "sin_pago" (ningún pago validado).
+ *  - Asistencia: solo horarios de 2 horas o más del ciclo (AttendanceRules).
  *  - Tasa de asistencia: (presentes + tardanzas) / registros × 100.
- *  - En riesgo / inhabilitado: faltas del semestre ≥ absence_warning_1 /
- *    max_absences (la misma regla de User::refreshAttendanceStatus()).
+ *  - En riesgo / inhabilitado: % de faltas ≥ absence_warning_percent (20 %) /
+ *    absence_max_percent (30 %), la misma regla de User::refreshAttendanceStatus().
  */
 class ReportQueries
 {
-    public function __construct(private PaymentService $payments) {}
+    public function __construct(private PaymentService $payments, private AttendanceRules $attendance) {}
 
     /**
      * Modalidades de pago del semestre (vacío si no hay montos configurados).
@@ -100,8 +100,6 @@ class ReportQueries
      */
     public function attendanceByStudent(ReportFilters $filters): Collection
     {
-        [$warning, $max] = $this->absenceThresholds();
-
         return $this->attendances($filters)
             ->selectRaw('student_id, count(*) as total')
             ->selectRaw("sum(case when status = 'present' then 1 else 0 end) as present")
@@ -116,11 +114,8 @@ class ReportQueries
                 'late' => (int) $row->late,
                 'absent' => (int) $row->absent,
                 'rate' => self::rate((int) $row->present + (int) $row->late, (int) $row->total),
-                'risk' => match (true) {
-                    (int) $row->absent >= $max => 'inhabilitado',
-                    (int) $row->absent >= $warning => 'en_riesgo',
-                    default => 'activo',
-                },
+                'absence_percent' => AttendanceRules::percent((int) $row->absent, (int) $row->total),
+                'risk' => $this->attendance->statusFor(AttendanceRules::percent((int) $row->absent, (int) $row->total)),
             ])
             ->keyBy('student_id');
     }
@@ -132,8 +127,9 @@ class ReportQueries
     public function attendances(ReportFilters $filters): Builder
     {
         return Attendance::query()
-            ->whereHas('schedule', fn ($q) => $q->where('semester_id', $filters->semester->id)
-                ->when($filters->classroom, fn ($s) => $s->where('classroom_id', $filters->classroom->id)))
+            // Solo horarios del ciclo que toman asistencia (2 horas o más).
+            ->whereIn('attendances.schedule_id', $this->attendance->attendanceScheduleIds($filters->semester))
+            ->whereHas('schedule', fn ($q) => $q->when($filters->classroom, fn ($s) => $s->where('classroom_id', $filters->classroom->id)))
             ->when($filters->career || $filters->group, fn ($q) => $q->whereIn(
                 'student_id',
                 $filters->enrollments()->where('status', 'approved')->select('student_id'),
@@ -141,12 +137,10 @@ class ReportQueries
     }
 
     /** @return array{0: int, 1: int} [en riesgo desde, inhabilitado desde] */
-    public function absenceThresholds(): array
+    /** @return array{0: float, 1: float} [% de faltas para en riesgo, % para inhabilitado] */
+    public function absencePercents(): array
     {
-        return [
-            (int) SystemSetting::getValue('absence_warning_1', User::DEFAULT_ABSENCE_WARNING),
-            (int) SystemSetting::getValue('max_absences', User::DEFAULT_MAX_ABSENCES),
-        ];
+        return [$this->attendance->warningPercent(), $this->attendance->maxPercent()];
     }
 
     /** Porcentaje con un decimal; null si no hay base. */

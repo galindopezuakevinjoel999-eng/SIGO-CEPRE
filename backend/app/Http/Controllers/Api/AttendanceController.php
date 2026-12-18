@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Attendance;
 use App\Models\Schedule;
 use App\Models\User;
+use App\Services\AttendanceRules;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -34,7 +35,8 @@ class AttendanceController extends Controller
             'course_id' => ['nullable', 'exists:courses,id'],
             // Obligatorio: el horario define el semestre de la falta, y solo
             // cuentan las del semestre activo (User::refreshAttendanceStatus()).
-            'schedule_id' => ['required', 'exists:schedules,id'],
+            // Solo horarios de 2 horas o más (attendance_min_minutes) toman asistencia.
+            'schedule_id' => ['bail', 'required', 'exists:schedules,id', $this->takesAttendanceRule()],
             // Un registro por estudiante, horario y día (índice único en la tabla).
             // whereDate compara solo el día, en MySQL y en SQLite.
             'date' => ['bail', 'required', 'date', function (string $attribute, mixed $value, Closure $fail) use ($request) {
@@ -81,7 +83,7 @@ class AttendanceController extends Controller
         $data = $request->validate([
             'student_id' => ['nullable', 'exists:users,id'],
             'course_id' => ['nullable', 'exists:courses,id'],
-            'schedule_id' => ['sometimes', 'exists:schedules,id'], // se puede cambiar, no vaciar
+            'schedule_id' => ['bail', 'sometimes', 'exists:schedules,id', $this->takesAttendanceRule()], // se puede cambiar, no vaciar
             'date' => ['nullable', 'date'],
             'status' => ['nullable', 'in:present,absent,late'],
             'remarks' => ['nullable', 'string'],
@@ -106,9 +108,21 @@ class AttendanceController extends Controller
         return response()->json(['success' => true]);
     }
 
+    /** El horario debe durar al menos attendance_min_minutes (2 horas). */
+    private function takesAttendanceRule(): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail) {
+            $rules = app(AttendanceRules::class);
+
+            if (! $rules->takesAttendance(Schedule::find($value))) {
+                $fail('En este horario no se toma asistencia: solo en horarios de '.($rules->minMinutes() / 60).' horas o más.');
+            }
+        };
+    }
+
     /**
-     * Los umbrales de faltas salen de system_settings (absence_warning_1 y
-     * max_absences); la regla vive en User::refreshAttendanceStatus().
+     * Recalcula el estado del estudiante con el % de faltas del ciclo
+     * (AttendanceRules); la regla vive en User::refreshAttendanceStatus().
      */
     private function syncStudentAttendanceStatus(User $student): void
     {

@@ -14,6 +14,18 @@ class PaymentStatusMigrationTest extends TestCase
 {
     use RefreshDatabase;
 
+    /**
+     * Esta prueba cambia el esquema. En MySQL los cambios de esquema no se
+     * deshacen con la transacción de RefreshDatabase, así que la siguiente
+     * prueba vuelve a migrar desde cero.
+     */
+    protected function tearDown(): void
+    {
+        \Illuminate\Foundation\Testing\RefreshDatabaseState::$migrated = false;
+
+        parent::tearDown();
+    }
+
     private Migration $migration;
 
     protected function setUp(): void

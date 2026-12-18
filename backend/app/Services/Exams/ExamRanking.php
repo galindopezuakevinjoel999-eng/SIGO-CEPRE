@@ -50,9 +50,13 @@ class ExamRanking
     /** Vuelve a calcular los puntajes con los puntos actuales del examen y el ranking. */
     public function rescore(Exam $exam): void
     {
-        foreach ($exam->results()->whereNotNull('correct')->get() as $result) {
+        foreach ($exam->results()->whereNotNull('correct')->with('courses')->get() as $result) {
             $result->score = $exam->score($result->correct, $result->wrong, $result->blank);
             $result->save();
+
+            foreach ($result->courses as $course) {
+                $course->update(['score' => $exam->score($course->correct, $course->wrong, $course->blank)]);
+            }
         }
 
         $this->recalculate($exam);

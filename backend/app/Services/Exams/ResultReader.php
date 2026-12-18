@@ -3,17 +3,18 @@
 namespace App\Services\Exams;
 
 /**
- * Convierte un archivo de resultados en filas normalizadas (DNI y cantidad de
- * respuestas correctas, incorrectas y en blanco).
+ * Convierte un archivo del lector óptico en hojas de respuestas
+ * (identificador, grupo, tema y una respuesta por pregunta).
  *
- * Hoy existe CsvTemplateReader (plantilla dni,correctas,incorrectas,en_blanco).
- * Para el formato real del lector óptico basta con otra implementación de esta
- * interfaz: ExamResultImporter no cambia.
+ * Implementaciones:
+ *  - DatFixedWidthReader: .DAT de ancho fijo del lector (esquema en config/optical_reader.php).
+ *  - CsvAnswerSheetReader: CSV identificador,grupo,tema,r1..rN (formato alternativo).
+ * Para otro formato basta con otra implementación: ExamResultImporter no cambia.
  */
 interface ResultReader
 {
     /**
-     * @return iterable<ResultRow>
+     * @return iterable<AnswerSheetRow>
      *
      * @throws InvalidResultFile si el archivo no tiene la estructura esperada
      */

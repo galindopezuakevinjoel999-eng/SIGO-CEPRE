@@ -127,8 +127,8 @@ class ReportsTest extends TestCase
 
         $this->assertSame(10, $report['summary']['Registros de asistencia']);
         $this->assertEquals(40.0, $report['summary']['Asistencia general (%)']);
-        $this->assertSame(1, $report['summary']['En riesgo (desde 2 faltas)']);
-        $this->assertSame(1, $report['summary']['Inhabilitados (desde 3 faltas)']);
+        $this->assertSame(1, $report['summary']['En riesgo (desde 50 % de faltas)']);
+        $this->assertSame(1, $report['summary']['Inhabilitados (desde 80 % de faltas)']);
 
         $students = collect($this->table($report, 'Asistencia por estudiante'))->keyBy('dni');
         $this->assertEquals([4, 2, 1, 1, 75.0, 'Activo'], array_values(array_intersect_key($students['71000001'], array_flip(['total', 'present', 'late', 'absent', 'rate', 'risk']))));

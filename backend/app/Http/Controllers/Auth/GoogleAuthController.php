@@ -131,10 +131,8 @@ class GoogleAuthController extends Controller
             return 'account_inactive';
         }
 
-        if ($user->student_status === 'inhabilitado') {
-            return 'account_disabled';
-        }
-
+        // Un estudiante inhabilitado por inasistencia SÍ puede ingresar: la
+        // consecuencia oficial es que no rinde el examen (ExamResultImporter).
         return null;
     }
 

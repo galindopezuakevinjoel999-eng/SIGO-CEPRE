@@ -7,6 +7,7 @@ use App\Models\Content\Faq;
 use App\Models\Content\HomeBlock;
 use App\Models\Semester;
 use App\Models\SystemSetting;
+use App\Services\Exams\FinalResults;
 use App\Support\ContentIndexes;
 use Illuminate\Database\Seeder;
 
@@ -112,15 +113,27 @@ class ContentSeeder extends Seeder
             // ── Examen ──
             [
                 'category' => 'examen',
+                'question' => '¿Cómo se califica el examen?',
+                'answer' => "Cada examen tiene 60 preguntas. Cada respuesta correcta vale {$this->points('exam_points_correct', 5)} puntos, cada pregunta en blanco {$this->points('exam_points_blank', 0.5)} y cada incorrecta {$this->points('exam_points_wrong', -0.1)}. Hay dos exámenes por ciclo; el segundo tiene además 2 preguntas de quechua que no suman puntaje: solo sirven para desempatar.",
+                'keywords' => ['puntaje', 'calificacion', 'correctas', 'incorrectas', 'en blanco', 'quechua'],
+            ],
+            [
+                'category' => 'examen',
+                'question' => '¿Cómo se calcula mi nota final?',
+                'answer' => 'Si rendiste los dos exámenes, tu nota final es el promedio de ambos. Si solo rendiste el segundo, tu nota final es la del segundo examen. Si no rendiste el segundo examen, no puedes ingresar.',
+                'keywords' => ['nota final', 'promedio', 'segundo examen', 'primer examen'],
+            ],
+            [
+                'category' => 'examen',
                 'question' => '¿Cómo se define quién ingresa a la universidad?',
-                'answer' => 'Se ordena a los postulantes de cada carrera por su puntaje. Ingresan los mejores hasta cubrir las vacantes de la carrera, siempre que alcancen el puntaje mínimo del ciclo.',
-                'keywords' => ['ingresantes', 'ingreso', 'puntaje minimo', 'ranking', 'vacantes'],
+                'answer' => "En cada carrera ingresan los postulantes con mejor nota final hasta cubrir las vacantes, siempre que su nota final sea de {$this->minScore($cycle)} o más. Si empatan, gana quien acertó más preguntas de quechua del segundo examen; si el empate continúa, ingresan todos los empatados. Si nadie llega a {$this->minScore($cycle)}, nadie ingresa en esa carrera.",
+                'keywords' => ['ingresantes', 'ingreso', 'nota minima', 'vacantes', 'desempate', 'quechua'],
             ],
             [
                 'category' => 'examen',
                 'question' => '¿Las faltas pueden impedirme rendir los exámenes?',
-                'answer' => 'Sí. Al acumular cierta cantidad de faltas pasas a estado "en riesgo" y, si llegas al máximo permitido, quedas inhabilitado. Cada ciclo empiezas de cero: las faltas de ciclos anteriores no cuentan.',
-                'keywords' => ['faltas', 'asistencia', 'inhabilitado', 'en riesgo', 'examen'],
+                'answer' => "Sí. Si tus faltas llegan al {$this->points('absence_max_percent', 30)} % de las sesiones con asistencia registrada del ciclo, quedas inhabilitado y no puedes rendir el examen. Solo se toma asistencia en clases de 2 horas o más. Cada ciclo empiezas de cero: las faltas de ciclos anteriores no cuentan.",
+                'keywords' => ['faltas', 'asistencia', 'inhabilitado', '30%', 'examen'],
             ],
             // ── General ──
             [
@@ -198,6 +211,24 @@ class ContentSeeder extends Seeder
             ])
             ->values()
             ->all();
+    }
+
+    /** Número de system_settings en texto: "+5", "−0.1", "30" (signo solo en puntos). */
+    private function points(string $key, float $default): string
+    {
+        $value = SystemSetting::getValue($key);
+        $value = is_numeric($value) ? (float) $value : $default;
+        $text = rtrim(rtrim(number_format(abs($value), 2, '.', ''), '0'), '.');
+
+        return str_starts_with($key, 'exam_points_') ? ($value < 0 ? "−{$text}" : "+{$text}") : $text;
+    }
+
+    /** Nota mínima de ingreso del ciclo (o la general). */
+    private function minScore(?Semester $cycle): string
+    {
+        $min = app(FinalResults::class)->minScore($cycle ?? new Semester);
+
+        return rtrim(rtrim(number_format($min, 3, '.', ''), '0'), '.');
     }
 
     /** "3 vacantes por carrera; Enfermería y Psicología, 2" */

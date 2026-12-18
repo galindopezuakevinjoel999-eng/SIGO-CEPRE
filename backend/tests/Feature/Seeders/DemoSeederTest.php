@@ -65,7 +65,11 @@ class DemoSeederTest extends TestCase
         $this->seedAsLocal();
 
         $schedules = Schedule::with(['course', 'teacher', 'career', 'classroom'])->get();
-        $this->assertCount(9, $schedules);
+        $this->assertCount(10, $schedules);
+
+        // 9 bloques de 2 horas toman asistencia; la tutoría de 1 hora, no.
+        $rules = app(\App\Services\AttendanceRules::class);
+        $this->assertSame(9, $schedules->filter(fn ($s) => $rules->takesAttendance($s))->count());
         $this->assertTrue($schedules->every(fn ($s) => $s->course && $s->teacher && $s->career && $s->classroom));
 
         foreach (['teacher_id', 'classroom_id'] as $resource) {
@@ -88,7 +92,7 @@ class DemoSeederTest extends TestCase
         $this->seed(DatabaseSeeder::class);
 
         $this->assertSame(7, User::count());
-        $this->assertSame(9, Schedule::count());
+        $this->assertSame(10, Schedule::count());
     }
 
     public function test_ejecutado_directamente_fuera_de_local_no_hace_nada(): void

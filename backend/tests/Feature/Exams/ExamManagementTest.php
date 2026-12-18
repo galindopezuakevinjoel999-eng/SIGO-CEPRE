@@ -31,65 +31,66 @@ class ExamManagementTest extends TestCase
 
     private function examPayload(array $overrides = []): array
     {
-        return [
-            'name' => 'Primer simulacro',
-            'type' => 'simulacro',
-            'date' => '2026-10-04',
-            'total_questions' => 100,
-            'points_correct' => 4,
-            'points_wrong' => -1,
-            'points_blank' => 0,
-            ...$overrides,
-        ];
+        return ['exam_number' => 1, 'date' => '2026-10-04', ...$overrides];
     }
 
     // ---------- Crear ----------
 
-    public function test_el_admin_crea_un_examen_en_borrador_del_semestre_activo(): void
+    public function test_crea_el_primer_examen_con_las_reglas_oficiales(): void
     {
-        $this->actingAs($this->admin)->postJson('/api/exams', $this->examPayload(['group' => 'B']))
+        $this->actingAs($this->admin)->postJson('/api/exams', $this->examPayload())
             ->assertCreated()
             ->assertJsonPath('status', Exam::STATUS_DRAFT)
             ->assertJsonPath('semester_id', $this->semester->id)
-            ->assertJsonPath('group', 'B')
-            ->assertJsonPath('points_wrong', -1);
+            ->assertJsonPath('exam_number', 1)
+            ->assertJsonPath('name', "Primer examen — {$this->semester->name}")
+            ->assertJsonPath('total_questions', 60)
+            ->assertJsonPath('points_correct', 5)
+            ->assertJsonPath('points_wrong', -0.1)
+            ->assertJsonPath('points_blank', 0.5);
     }
 
-    public function test_sin_puntos_ni_valores_por_defecto_es_obligatorio_indicarlos(): void
+    public function test_el_segundo_examen_tiene_62_preguntas(): void
     {
-        $payload = $this->examPayload();
-        unset($payload['points_correct'], $payload['points_wrong'], $payload['points_blank']);
-
-        $this->actingAs($this->admin)->postJson('/api/exams', $payload)
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors([
-                'points_correct' => 'Indica el puntaje (points_correct): no hay un valor por defecto configurado (exam_points_correct).',
-                'points_wrong',
-                'points_blank',
-            ]);
-    }
-
-    public function test_usa_los_puntos_por_defecto_de_system_settings(): void
-    {
-        SystemSetting::setValue('exam_points_correct', '20', 'decimal');
-        SystemSetting::setValue('exam_points_wrong', '-1.125', 'decimal');
-        SystemSetting::setValue('exam_points_blank', '0', 'decimal');
-
-        $payload = $this->examPayload();
-        unset($payload['points_correct'], $payload['points_wrong'], $payload['points_blank']);
-
-        $this->actingAs($this->admin)->postJson('/api/exams', $payload)
+        $this->actingAs($this->admin)->postJson('/api/exams', $this->examPayload(['exam_number' => 2]))
             ->assertCreated()
-            ->assertJsonPath('points_correct', 20)
-            ->assertJsonPath('points_wrong', -1.125)
-            ->assertJsonPath('points_blank', 0);
+            ->assertJsonPath('name', "Segundo examen — {$this->semester->name}")
+            ->assertJsonPath('total_questions', 62);
     }
 
-    public function test_valida_tipo_y_grupo(): void
+    public function test_un_primer_y_un_segundo_examen_por_ciclo(): void
     {
-        $this->actingAs($this->admin)->postJson('/api/exams', $this->examPayload(['type' => 'quiz', 'group' => 'D']))
+        $this->actingAs($this->admin)->postJson('/api/exams', $this->examPayload())->assertCreated();
+
+        $this->actingAs($this->admin)->postJson('/api/exams', $this->examPayload())
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['type', 'group']);
+            ->assertJsonValidationErrors(['exam_number' => "El primer examen del {$this->semester->name} ya existe."]);
+
+        $this->actingAs($this->admin)->postJson('/api/exams', $this->examPayload(['exam_number' => 3]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['exam_number' => 'El examen debe ser el 1 (primer examen) o el 2 (segundo examen).']);
+    }
+
+    public function test_los_puntos_por_defecto_salen_de_la_configuracion_y_se_pueden_cambiar(): void
+    {
+        SystemSetting::setValue('exam_points_wrong', '-0.25', 'decimal');
+
+        $this->actingAs($this->admin)->postJson('/api/exams', $this->examPayload())
+            ->assertCreated()
+            ->assertJsonPath('points_wrong', -0.25);
+
+        $this->actingAs($this->admin)->postJson('/api/exams', $this->examPayload(['exam_number' => 2, 'points_correct' => 4]))
+            ->assertCreated()
+            ->assertJsonPath('points_correct', 4);
+    }
+
+    public function test_sin_ciclo_activo_hay_que_indicarlo(): void
+    {
+        $this->semester->update(['is_active' => false]);
+
+        $this->actingAs($this->admin)->postJson('/api/exams', $this->examPayload())
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['semester_id' => 'Indica el ciclo del examen: no hay un ciclo activo.']);
     }
 
     public function test_solo_el_admin_crea_exámenes(): void
@@ -172,7 +173,7 @@ class ExamManagementTest extends TestCase
     public function test_admin_y_coordinador_listan_exámenes_los_demás_no(): void
     {
         Exam::factory()->for($this->semester)->create();
-        Exam::factory()->published()->for($this->semester)->create();
+        Exam::factory()->second()->published()->for($this->semester)->create();
 
         $this->actingAs($this->admin)->getJson('/api/exams')->assertOk()->assertJsonCount(2, 'data');
         $this->actingAs(User::factory()->coordinator()->create())->getJson('/api/exams?status=published')->assertOk()->assertJsonCount(1, 'data');

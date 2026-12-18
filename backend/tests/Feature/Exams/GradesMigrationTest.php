@@ -9,6 +9,7 @@ use App\Models\Semester;
 use App\Models\User;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
@@ -20,12 +21,36 @@ class GradesMigrationTest extends TestCase
 
     private Migration $migration;
 
+    /** Migraciones posteriores que dependen de exams/exam_results: se revierten primero. */
+    private const LATER_MIGRATIONS = [
+        '2026_12_18_000001_official_evaluation_rules.php',      // exam_result_courses → exam_results
+        '2026_11_20_000003_add_career_ranking_to_exam_results.php',
+    ];
+
     protected function setUp(): void
     {
         parent::setUp();
 
+        // En MySQL no se puede borrar una tabla referenciada por otra (FK): primero
+        // se revierten las migraciones que dependen de exam_results.
+        foreach (self::LATER_MIGRATIONS as $file) {
+            (require database_path("migrations/{$file}"))->down();
+        }
+
         $this->migration = require database_path('migrations/2026_11_18_000001_create_exams_replace_grades.php');
         $this->migration->down(); // vuelve a la tabla grades
+    }
+
+    /**
+     * Esta prueba cambia el esquema. En MySQL los cambios de esquema no se
+     * deshacen con la transacción de RefreshDatabase, así que la siguiente
+     * prueba vuelve a migrar desde cero.
+     */
+    protected function tearDown(): void
+    {
+        RefreshDatabaseState::$migrated = false;
+
+        parent::tearDown();
     }
 
     private function grade(User $student, ?string $assessment, float $score, ?Enrollment $enrollment = null, string $createdAt = '2026-05-10 10:00:00'): void

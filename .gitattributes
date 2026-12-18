@@ -8,6 +8,9 @@
 *.cmd  text eol=crlf
 *.ps1  text eol=crlf
 
+# Archivos del lector óptico: se guardan byte a byte (ANSI y CRLF incluidos).
+*.dat   binary
+
 # Binarios: sin conversión ni diff de texto.
 *.png   binary
 *.jpg   binary

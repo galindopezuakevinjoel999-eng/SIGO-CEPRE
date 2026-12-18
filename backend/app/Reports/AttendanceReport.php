@@ -18,7 +18,7 @@ class AttendanceReport
     public function build(ReportFilters $filters): ReportDocument
     {
         $byStudent = $this->queries->attendanceByStudent($filters);
-        [$warning, $max] = $this->queries->absenceThresholds();
+        [$warning, $max] = $this->queries->absencePercents();
 
         $students = User::whereIn('id', $byStudent->keys())->get(['id', 'name', 'dni'])->keyBy('id');
         $enrollments = $filters->enrollments()->where('status', 'approved')
@@ -38,6 +38,7 @@ class AttendanceReport
                 'late' => $s['late'],
                 'absent' => $s['absent'],
                 'rate' => $s['rate'],
+                'absence_percent' => $s['absence_percent'],
                 'risk' => self::RISK_LABELS[$s['risk']],
             ])
             ->sortBy(fn ($r) => [$r['rate'], $r['student']])
@@ -68,7 +69,7 @@ class AttendanceReport
         $studentColumns = [
             'student' => 'Estudiante', 'dni' => 'DNI', 'career' => 'Carrera', 'classroom' => 'Aula',
             'total' => 'Registros', 'present' => 'Presente', 'late' => 'Tardanza', 'absent' => 'Faltas',
-            'rate' => 'Asistencia (%)', 'risk' => 'Estado',
+            'rate' => 'Asistencia (%)', 'absence_percent' => 'Faltas (%)', 'risk' => 'Estado',
         ];
 
         return new ReportDocument(
@@ -78,8 +79,8 @@ class AttendanceReport
                 'Registros de asistencia' => $records,
                 'Asistencia general (%)' => ReportQueries::rate($attended, $records),
                 'Estudiantes con registros' => $byStudent->count(),
-                "En riesgo (desde {$warning} faltas)" => $byStudent->where('risk', 'en_riesgo')->count(),
-                "Inhabilitados (desde {$max} faltas)" => $byStudent->where('risk', 'inhabilitado')->count(),
+                "En riesgo (desde {$warning} % de faltas)" => $byStudent->where('risk', 'en_riesgo')->count(),
+                "Inhabilitados (desde {$max} % de faltas)" => $byStudent->where('risk', 'inhabilitado')->count(),
             ],
             tables: [
                 new ReportTable('Estudiantes en riesgo e inhabilitados', $studentColumns, $studentRows->where('risk', '!=', 'Activo')->values()->all()),
@@ -88,7 +89,10 @@ class AttendanceReport
                 ], $byClassroom),
                 new ReportTable('Asistencia por estudiante', $studentColumns, $studentRows->all()),
             ],
-            notes: ['Asistencia (%) = (presente + tardanza) / registros. Solo cuentan los horarios del semestre.'],
+            notes: [
+                'Asistencia (%) = (presente + tardanza) / registros. Faltas (%) = faltas / registros.',
+                "Solo cuentan los horarios del ciclo de 2 horas o más. Con {$max} % de faltas o más, el estudiante queda inhabilitado y no rinde el examen.",
+            ],
         );
     }
 }

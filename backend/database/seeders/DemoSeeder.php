@@ -95,15 +95,18 @@ class DemoSeeder extends Seeder
 
         $week = [
             // [carrera, aula, curso, docente, días, inicio, fin]
-            ['SIS', '01', 'RM', 'math', ['lunes', 'miercoles', 'viernes'], '08:00', '09:30'],
-            ['SIS', '01', 'ALG', 'math', ['martes', 'jueves'], '08:00', '09:30'],
-            ['SIS', '01', 'FIS', 'science', ['lunes', 'miercoles'], '09:45', '11:15'],
-            ['SIS', '01', 'RV', 'science', ['martes', 'jueves'], '09:45', '11:15'],
-            ['PSI', '03', 'BIO', 'science', ['lunes', 'miercoles', 'viernes'], '08:00', '09:30'],
-            ['PSI', '03', 'QUI', 'science', ['martes', 'jueves'], '08:00', '09:30'],
-            ['PSI', '03', 'RM', 'math', ['martes', 'jueves'], '09:45', '11:15'],
-            ['ADM', '05', 'ARI', 'math', ['lunes', 'miercoles'], '11:30', '13:00'],
-            ['ADM', '05', 'HIS', 'science', ['martes', 'jueves'], '11:30', '13:00'],
+            // Bloques de 2 horas: los que toman asistencia (attendance_min_minutes = 120).
+            ['SIS', '01', 'RM', 'math', ['lunes', 'miercoles', 'viernes'], '08:00', '10:00'],
+            ['SIS', '01', 'ALG', 'math', ['martes', 'jueves'], '08:00', '10:00'],
+            ['SIS', '01', 'FIS', 'science', ['lunes', 'miercoles'], '10:15', '12:15'],
+            ['SIS', '01', 'RV', 'science', ['martes', 'jueves'], '10:15', '12:15'],
+            ['PSI', '03', 'BIO', 'science', ['lunes', 'miercoles', 'viernes'], '08:00', '10:00'],
+            ['PSI', '03', 'QUI', 'science', ['martes', 'jueves'], '08:00', '10:00'],
+            ['PSI', '03', 'RM', 'math', ['martes', 'jueves'], '10:15', '12:15'],
+            ['ADM', '05', 'ARI', 'math', ['lunes', 'miercoles'], '12:30', '14:30'],
+            ['ADM', '05', 'HIS', 'science', ['martes', 'jueves'], '12:30', '14:30'],
+            // Tutoría de 1 hora: no toma asistencia ni cuenta para el porcentaje.
+            ['SIS', '01', 'LEN', 'science', ['viernes'], '10:15', '11:15'],
         ];
 
         foreach ($week as [$career, $classroom, $course, $teacher, $days, $start, $end]) {

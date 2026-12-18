@@ -6,7 +6,7 @@ use Illuminate\Auth\Access\Response;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
 
-/** Subir el CSV de resultados de un examen en borrador. */
+/** Subir las hojas de respuestas (.DAT del lector óptico o CSV) de un examen en borrador. */
 class ImportExamResultsRequest extends FormRequest
 {
     public function authorize(): Response
@@ -17,17 +17,18 @@ class ImportExamResultsRequest extends FormRequest
     public function rules(): array
     {
         return [
-            // text/plain: Windows suele detectar así los CSV exportados desde Excel.
-            'file' => ['required', 'file', 'mimes:csv,txt', 'extensions:csv,txt', 'max:5120'],
+            // .DAT del lector óptico, o CSV. Sin regla "mimes": un .DAT no tiene tipo MIME
+            // estándar. El archivo solo se lee como texto (no se guarda ni se sirve) y el
+            // lector rechaza lo que no tenga la estructura esperada.
+            'file' => ['required', 'file', 'extensions:dat,csv,txt', 'max:5120'],
         ];
     }
 
     public function messages(): array
     {
         return [
-            'file.required' => 'Adjunta el archivo CSV de resultados.',
-            'file.mimes' => 'El archivo debe ser CSV (descarga la plantilla).',
-            'file.extensions' => 'El archivo debe ser CSV (descarga la plantilla).',
+            'file.required' => 'Adjunta el archivo del lector óptico (.DAT) o un CSV.',
+            'file.extensions' => 'El archivo debe ser el .DAT del lector óptico o un CSV.',
             'file.max' => 'El archivo puede pesar como máximo 5 MB.',
         ];
     }

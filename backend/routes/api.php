@@ -13,8 +13,10 @@ use App\Http\Controllers\Api\PaymentController;
 use App\Http\Controllers\Api\ScheduleController;
 use App\Http\Controllers\Api\SemesterController;
 use App\Http\Controllers\Api\MaterialController;
+use App\Http\Controllers\Api\ExamAnswerKeyController;
 use App\Http\Controllers\Api\ExamController;
 use App\Http\Controllers\Api\ExamResultController;
+use App\Http\Controllers\Api\FinalResultController;
 use App\Http\Controllers\Api\AttendanceController;
 use App\Http\Controllers\Api\CarnetController;
 use App\Http\Controllers\Api\NotificationController;
@@ -81,13 +83,19 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('/semesters/{semester}/vacancies', [SemesterController::class, 'vacancies'])->name('semesters.vacancies');
     Route::apiResource('materials', MaterialController::class);
     // Exámenes y resultados (RF30–RF34). Permisos en ExamPolicy.
-    Route::get('/exams/import-template', [ExamController::class, 'template'])->name('exams.template');
+    // Flujo: crear examen 1 o 2 → claves por grupo y tema → importar .DAT/CSV → publicar.
     Route::get('/me/exam-results', [ExamResultController::class, 'mine'])->name('exams.mine');
     Route::apiResource('exams', ExamController::class);
+    Route::get('/exams/{exam}/answer-keys', [ExamAnswerKeyController::class, 'index'])->name('exams.answer-keys');
+    Route::get('/exams/{exam}/answer-keys/template', [ExamAnswerKeyController::class, 'template'])->name('exams.answer-keys.template');
+    Route::put('/exams/{exam}/answer-keys/{group}/{theme}', [ExamAnswerKeyController::class, 'update'])->name('exams.answer-keys.update');
+    Route::delete('/exams/{exam}/answer-keys/{group}/{theme}', [ExamAnswerKeyController::class, 'destroy'])->name('exams.answer-keys.destroy');
+    Route::get('/exams/{exam}/import-template', [ExamController::class, 'template'])->name('exams.template');
     Route::post('/exams/{exam}/import', [ExamController::class, 'import'])->name('exams.import');
     Route::get('/exams/{exam}/results', [ExamController::class, 'results'])->name('exams.results');
-    Route::get('/exams/{exam}/admitted', [ExamController::class, 'admitted'])->name('exams.admitted');
     Route::put('/exams/{exam}/publish', [ExamController::class, 'publish'])->name('exams.publish');
+    // Nota final del ciclo e ingreso por carrera.
+    Route::get('/semesters/{semester}/final-results', [FinalResultController::class, 'show'])->name('semesters.final-results');
     Route::apiResource('attendance', AttendanceController::class);
     // Panel de contenido público (MongoDB). Permisos: ContentPolicy (solo admin).
     // Con archivos (portada, adjuntos), editar se envía como POST con _method=PUT.

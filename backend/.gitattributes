@@ -1,5 +1,8 @@
 * text=auto eol=lf
 
+# Archivos del lector óptico (y sus fixtures de prueba): byte a byte, con ANSI y CRLF.
+*.dat binary
+
 *.blade.php diff=html
 *.css diff=css
 *.html diff=html

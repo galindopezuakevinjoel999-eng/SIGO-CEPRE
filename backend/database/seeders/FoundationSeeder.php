@@ -28,6 +28,19 @@ class FoundationSeeder extends Seeder
 
     public const DEFAULT_VACANCIES = 3;
 
+    /** Nota final mínima de ingreso del ciclo. */
+    public const MIN_ADMISSION_SCORE = 120;
+
+    /** Configuración de faltas por cantidad, reemplazada por porcentajes. */
+    public const OBSOLETE_SETTINGS = ['max_absences', 'absence_warning_1', 'absence_warning_2'];
+
+    /** Valores provisionales que dejaron versiones anteriores de este seeder. */
+    public const PLACEHOLDER_VALUES = [
+        'exam_points_correct' => [null],
+        'exam_points_wrong' => [null],
+        'exam_points_blank' => ['0'],
+    ];
+
     /** Carreras con vacantes distintas de DEFAULT_VACANCIES. */
     public const VACANCIES = ['PSI' => 2, 'ENF' => 2];
 
@@ -110,6 +123,7 @@ class FoundationSeeder extends Seeder
                 'classes_start' => '2026-09-07',
                 'classes_end' => '2026-11-13',
                 'payment_plans' => self::PAYMENT_PLANS,
+                'min_admission_score' => self::MIN_ADMISSION_SCORE,
             ],
         );
 
@@ -132,9 +146,11 @@ class FoundationSeeder extends Seeder
     private function seedSettings(): void
     {
         $settings = [
-            ['key' => 'max_absences', 'value' => '10', 'type' => 'integer', 'description' => 'Máximo de faltas antes de inhabilitación'],
-            ['key' => 'absence_warning_1', 'value' => '5', 'type' => 'integer', 'description' => 'Primera alerta de faltas (pasa a "en riesgo")'],
-            ['key' => 'absence_warning_2', 'value' => '8', 'type' => 'integer', 'description' => 'Segunda alerta de faltas (incluye coordinador)'],
+            // Asistencia (reglas oficiales): solo horarios de 2 horas o más; con 30 % de
+            // faltas de las sesiones registradas, inhabilitado (no rinde el examen).
+            ['key' => 'attendance_min_minutes', 'value' => '120', 'type' => 'integer', 'description' => 'Duración mínima de un horario para tomar asistencia (minutos)'],
+            ['key' => 'absence_warning_percent', 'value' => '20', 'type' => 'decimal', 'description' => '% de faltas desde el que el estudiante queda en riesgo'],
+            ['key' => 'absence_max_percent', 'value' => '30', 'type' => 'decimal', 'description' => '% de faltas desde el que el estudiante queda inhabilitado y no rinde el examen'],
             ['key' => 'institution_name', 'value' => 'CEPRE UNAJMA', 'type' => 'string', 'description' => 'Nombre de la institución'],
             ['key' => 'institution_full_name', 'value' => 'Centro Pre Universitario - Universidad Nacional José María Arguedas', 'type' => 'string', 'description' => 'Nombre completo de la institución'],
             // Respaldo: los montos reales van en cada ciclo (semesters.payment_plans).
@@ -147,18 +163,30 @@ class FoundationSeeder extends Seeder
             ['key' => 'contact_phones', 'value' => json_encode(['912757826', '922803833']), 'type' => 'json', 'description' => 'Teléfonos de atención'],
             ['key' => 'contact_email', 'value' => 'cepre@unajma.edu.pe', 'type' => 'string', 'description' => 'Correo del CEPRE'],
             ['key' => 'payment_place', 'value' => 'Caja de la UNAJMA, Jr. Juan Francisco Ramos N° 380, Andahuaylas', 'type' => 'string', 'description' => 'Lugar de pago'],
-            // Puntos por defecto de los exámenes (valor que se suma por respuesta; una
-            // penalización va en negativo). Correcta e incorrecta: pendientes de definir
-            // por el CEPRE; sin valor, cada examen debe indicarlos al crearse.
-            ['key' => 'exam_points_correct', 'value' => null, 'type' => 'decimal', 'description' => 'Puntos por respuesta correcta (por defecto)'],
-            ['key' => 'exam_points_wrong', 'value' => null, 'type' => 'decimal', 'description' => 'Puntos por respuesta incorrecta (por defecto; negativo si descuenta)'],
-            ['key' => 'exam_points_blank', 'value' => '0', 'type' => 'decimal', 'description' => 'Puntos por respuesta en blanco (por defecto)'],
+            // Puntos oficiales por defecto (valor que se suma por respuesta; editables por examen).
+            ['key' => 'exam_points_correct', 'value' => '5', 'type' => 'decimal', 'description' => 'Puntos por respuesta correcta'],
+            ['key' => 'exam_points_wrong', 'value' => '-0.1', 'type' => 'decimal', 'description' => 'Puntos por respuesta incorrecta (negativo: descuenta)'],
+            ['key' => 'exam_points_blank', 'value' => '0.5', 'type' => 'decimal', 'description' => 'Puntos por respuesta en blanco'],
+            // Nota final e ingreso (ver App\Services\Exams\FinalResults).
+            ['key' => 'final_score_policy', 'value' => 'promedio', 'type' => 'string', 'description' => 'promedio | solo_segundo | ponderado'],
+            ['key' => 'final_score_weight_1', 'value' => '50', 'type' => 'decimal', 'description' => 'Peso del primer examen en la política "ponderado" (%)'],
+            ['key' => 'final_score_weight_2', 'value' => '50', 'type' => 'decimal', 'description' => 'Peso del segundo examen en la política "ponderado" (%)'],
+            ['key' => 'admission_min_score', 'value' => '120', 'type' => 'decimal', 'description' => 'Nota final mínima para ingresar (si el ciclo no define otra)'],
         ];
 
         // firstOrCreate: no pisa lo que el administrador ya configuró.
         foreach ($settings as $setting) {
-            SystemSetting::firstOrCreate(['key' => $setting['key']], $setting);
+            $current = SystemSetting::firstOrCreate(['key' => $setting['key']], $setting);
+
+            // Marcadores de versiones anteriores de este seeder (no del administrador):
+            // se reemplazan por el valor oficial.
+            if (in_array($current->value, self::PLACEHOLDER_VALUES[$setting['key']] ?? [], true)) {
+                $current->update(['value' => $setting['value'], 'description' => $setting['description']]);
+            }
         }
+
+        // Reglas anteriores, reemplazadas por las oficiales de porcentaje de faltas.
+        SystemSetting::whereIn('key', self::OBSOLETE_SETTINGS)->delete();
     }
 
     private function seedCourses(Semester $semester): void

@@ -31,7 +31,8 @@ class StudentResultsTest extends TestCase
 
     private function examResult(Semester $semester, string $name, float $score, bool $published = true, ?User $student = null, string $date = '2026-10-01'): ExamResult
     {
-        $exam = Exam::factory()->for($semester)->create([
+        // Varios exámenes por ciclo: sin número (como los anteriores a las reglas oficiales).
+        $exam = Exam::factory()->legacy()->for($semester)->create([
             'name' => $name,
             'date' => $date,
             'status' => $published ? Exam::STATUS_PUBLISHED : Exam::STATUS_DRAFT,

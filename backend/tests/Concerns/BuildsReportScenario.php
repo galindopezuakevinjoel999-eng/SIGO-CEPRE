@@ -19,7 +19,7 @@ use App\Services\PaymentService;
 
 /**
  * Escenario fijo para probar dashboard, reportes e indicadores con valores
- * calculados a mano. Costo de matrícula: S/ 300. Umbrales de faltas: 2 y 3.
+ * calculados a mano. Costo de matrícula: S/ 300. Faltas: en riesgo desde 50 %, inhabilitado desde 80 %.
  *
  * Semestre 2026-II (activo). Tiempos: registro (creación → envío) + atención (envío → aprobación):
  *  e1 Ana   SIS (A) aula 01  aprobada  6 h + 18 h    pagos: 300 validado (12 h)                 → pagado
@@ -27,7 +27,7 @@ use App\Services\PaymentService;
  *  e3 Rosa  PSI (B) aula 02  aprobada  24 h + 24 h   pagos: 80 rechazado "Comprobante ilegible" → sin pago, saldo 300
  *  e4 Jhon  ADM (C) sin aula pendiente 2 h           pagos: 120 rechazado "comprobante  ilegible" → sin pago, saldo 300
  *  e5 Mia   ADM (C)          rechazada 0,25 h "Documentos incompletos"
- *  Asistencia: Ana P,P,T,F (75 %) · Luis F,F,P (33,3 %, en riesgo) · Rosa F,F,F (0 %, inhabilitada)
+ *  Asistencia: Ana P,P,T,F (25 % de faltas) · Luis F,F,P (66,7 %, en riesgo) · Rosa F,F,F (100 %, inhabilitada)
  *  Exámenes publicados: Simulacro 1 (01/09) y Simulacro 2 (01/10, el último); Simulacro 3 en borrador.
  *  Auditoría: falta el registro de la aprobación de e3, del rechazo del pago de e4 y de la
  *  publicación del Simulacro 1.
@@ -64,8 +64,8 @@ trait BuildsReportScenario
     protected function buildReportScenario(): void
     {
         SystemSetting::setValue(PaymentService::COST_SETTING, '300', 'decimal');
-        SystemSetting::setValue('absence_warning_1', '2', 'integer');
-        SystemSetting::setValue('max_absences', '3', 'integer');
+        SystemSetting::setValue('absence_warning_percent', '50', 'decimal');
+        SystemSetting::setValue('absence_max_percent', '80', 'decimal');
 
         $this->admin = User::factory()->admin()->create(['name' => 'Admin CEPRE']);
         $this->coordinator = User::factory()->coordinator()->create(['name' => 'Coordinación']);
@@ -103,8 +103,8 @@ trait BuildsReportScenario
 
         // ── Exámenes ──
         $this->exams['s1'] = Exam::factory()->published()->for($this->semester)->create(['name' => 'Simulacro 1', 'date' => '2026-09-01', 'results_imported_at' => now()]);
-        $this->exams['s2'] = Exam::factory()->published()->for($this->semester)->create(['name' => 'Simulacro 2', 'date' => '2026-10-01', 'results_imported_at' => now()]);
-        $this->exams['s3'] = Exam::factory()->for($this->semester)->create(['name' => 'Simulacro 3 (borrador)', 'date' => '2026-11-01']);
+        $this->exams['s2'] = Exam::factory()->second()->published()->for($this->semester)->create(['name' => 'Simulacro 2', 'date' => '2026-10-01', 'results_imported_at' => now()]);
+        $this->exams['s3'] = Exam::factory()->legacy()->for($this->semester)->create(['name' => 'Simulacro 3 (borrador)', 'date' => '2026-11-01']);
         $this->examResult('s1', 'ana', 10, 2, 1);
         $this->examResult('s1', 'luis', 15, 1, 1);
         $this->examResult('s1', 'rosa', 5, 3, 1);

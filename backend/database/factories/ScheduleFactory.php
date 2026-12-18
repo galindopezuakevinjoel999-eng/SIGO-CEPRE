@@ -23,7 +23,13 @@ class ScheduleFactory extends Factory
             'semester_id' => Semester::factory(),
             'days' => ['lunes', 'miercoles'],
             'start_time' => '08:00:00',
-            'end_time' => '09:30:00',
+            'end_time' => '10:00:00', // 2 horas: toma asistencia
         ];
+    }
+
+    /** Horario de 1 hora: no toma asistencia. */
+    public function oneHour(): static
+    {
+        return $this->state(['start_time' => '10:15:00', 'end_time' => '11:15:00']);
     }
 }

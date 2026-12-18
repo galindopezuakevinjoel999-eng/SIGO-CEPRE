@@ -5,6 +5,7 @@ namespace App\Reports;
 use App\Models\Career;
 use App\Models\Exam;
 use App\Models\Payment;
+use App\Reports\Support\CoursePerformance;
 use App\Reports\Support\ReportFilters;
 use App\Reports\Support\ReportQueries;
 
@@ -14,7 +15,7 @@ use App\Reports\Support\ReportQueries;
  */
 class DashboardMetrics
 {
-    public function __construct(private ReportQueries $queries) {}
+    public function __construct(private ReportQueries $queries, private CoursePerformance $courses) {}
 
     public function build(ReportFilters $filters): array
     {
@@ -84,18 +85,20 @@ class DashboardMetrics
             return null;
         }
 
-        $results = $exam->results()
-            ->when($filters->career || $filters->group || $filters->classroom, fn ($q) => $q->whereIn(
-                'student_id',
-                $filters->enrollments()->where('status', 'approved')->select('student_id'),
-            ));
+        $filtered = $filters->career || $filters->group || $filters->classroom;
+        $studentIds = $filtered ? $filters->enrollments()->where('status', 'approved')->pluck('student_id') : null;
+        $results = $exam->results()->when($studentIds !== null, fn ($q) => $q->whereIn('student_id', $studentIds));
+        $courseRows = $this->courses->rows($exam, $studentIds);
 
         return [
-            'exam' => $exam->only(['id', 'name', 'type', 'date']),
+            'exam' => $exam->only(['id', 'name', 'exam_number', 'date']),
             'participants' => (clone $results)->count(),
             'average_score' => ($avg = (clone $results)->avg('score')) === null ? null : round((float) $avg, 3),
             'max_score' => ($max = (clone $results)->max('score')) === null ? null : (float) $max,
             'min_score' => ($min = (clone $results)->min('score')) === null ? null : (float) $min,
+            // Desempeño por curso: promedio de aciertos, en general y por grupo.
+            'by_course' => $this->courses->aggregate($courseRows),
+            'by_group_and_course' => $this->courses->aggregate($courseRows, fn ($r) => $r['group']),
         ];
     }
 
@@ -104,7 +107,7 @@ class DashboardMetrics
         $byStudent = $this->queries->attendanceByStudent($filters);
         $records = $byStudent->sum('total');
         $attended = $byStudent->sum(fn ($s) => $s['present'] + $s['late']);
-        [$warning, $max] = $this->queries->absenceThresholds();
+        [$warning, $max] = $this->queries->absencePercents();
 
         return [
             'records' => $records,
@@ -113,7 +116,7 @@ class DashboardMetrics
             'rate' => ReportQueries::rate($attended, $records),
             'students_at_risk' => $byStudent->where('risk', 'en_riesgo')->count(),
             'students_disabled' => $byStudent->where('risk', 'inhabilitado')->count(),
-            'thresholds' => ['at_risk_from' => $warning, 'disabled_from' => $max],
+            'thresholds' => ['at_risk_from_percent' => $warning, 'disabled_from_percent' => $max],
         ];
     }
 

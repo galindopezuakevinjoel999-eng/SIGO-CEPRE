@@ -40,17 +40,17 @@ class SemesterAttendanceTest extends TestCase
         $this->schedule2026II = Schedule::factory()->for($this->semester2026II)->create();
     }
 
-    private function recordAbsence(Schedule $schedule, string $date)
+    private function recordAbsence(Schedule $schedule, string $date, string $status = 'absent')
     {
         return $this->actingAs($this->teacher)->postJson('/api/attendance', [
             'student_id' => $this->student->id,
             'schedule_id' => $schedule->id,
             'date' => $date,
-            'status' => 'absent',
+            'status' => $status,
         ])->assertCreated();
     }
 
-    /** 10 faltas en 2026-II: llega al máximo por defecto y queda inhabilitado. */
+    /** 10 faltas de 10 sesiones en 2026-II (100 %): inhabilitado. */
     private function disableIn2026II(): void
     {
         for ($day = 1; $day <= 10; $day++) {
@@ -99,7 +99,11 @@ class SemesterAttendanceTest extends TestCase
         $semester2027I->activate();
         $schedule2027I = Schedule::factory()->for($semester2027I)->create();
 
-        $this->recordAbsence($schedule2027I, '2027-04-05');
+        // 1 falta de 6 sesiones (16,7 %): las 10 faltas de 2026-II no cuentan.
+        foreach (range(5, 9) as $day) {
+            $this->recordAbsence($schedule2027I, "2027-04-0{$day}", 'present');
+        }
+        $this->recordAbsence($schedule2027I, '2027-04-10');
 
         $student = $this->student->fresh();
         $this->assertSame(1, $student->absence_count);

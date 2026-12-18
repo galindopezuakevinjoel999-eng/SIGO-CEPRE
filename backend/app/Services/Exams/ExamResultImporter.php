@@ -2,33 +2,44 @@
 
 namespace App\Services\Exams;
 
+use App\Models\Career;
 use App\Models\Enrollment;
 use App\Models\Exam;
 use App\Models\ExamResult;
+use App\Models\ExamResultCourse;
 use App\Models\User;
+use App\Services\AttendanceRules;
 use App\Services\AuditLogger;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Importa los resultados de un examen (RF31, RF32).
+ * Importa las hojas de respuestas del lector óptico (RF31, RF32).
  *
- * Por cada fila: valida DNI y respuestas, busca al estudiante por DNI, calcula
- * el puntaje con los puntos del examen y comprueba que tenga matrícula aprobada
- * en el semestre del examen (de ahí sale su grupo). Luego genera el ranking
- * general y por grupo, y deja constancia en audit_logs.
+ * Por cada hoja:
+ *  1. Identificador, grupo (A/B/C) y tema (P–T) válidos, y clave completa para
+ *     ese grupo y tema.
+ *  2. Calificación con ExamGrader: total y por curso; quechua solo desempate.
+ *     Respuestas distintas de A–E o en blanco → error.
+ *  3. Estudiante por DNI o código de matrícula (config optical_reader.identifier),
+ *     con matrícula aprobada en el ciclo del examen y del mismo grupo que marcó.
+ *  4. No inhabilitado por inasistencia (AttendanceRules): no puede rendir el examen.
+ * Luego genera el ranking (ExamRanking) y deja constancia en audit_logs.
  *
- * Reimportar reemplaza todos los resultados del examen. Si ninguna fila es
+ * Reimportar reemplaza todos los resultados del examen. Si ninguna hoja es
  * válida no se toca nada: los resultados anteriores se conservan.
  *
- * El formato del archivo lo resuelve el ResultReader (hoy CsvTemplateReader);
- * esta clase solo trabaja con filas normalizadas.
+ * El formato del archivo lo resuelve el ResultReader (DAT o CSV); esta clase
+ * solo trabaja con hojas normalizadas.
  */
 class ExamResultImporter
 {
     public function __construct(
         private ExamRanking $ranking,
         private AuditLogger $audit,
+        private AnswerKeys $answerKeys,
+        private ExamGrader $grader,
+        private AttendanceRules $attendance,
     ) {}
 
     /** @throws InvalidResultFile */
@@ -38,21 +49,25 @@ class ExamResultImporter
         $rows = collect($reader->rows($path));
         $report->totalRows = $rows->count();
 
-        $students = User::where('role', User::ROLE_ESTUDIANTE)
-            ->whereIn('dni', $rows->pluck('dni')->filter()->unique()->all())
-            ->get()
-            ->keyBy('dni');
-
+        $keys = $this->answerKeys->completeKeys($exam);
+        $students = $this->studentsByIdentifier($exam, $rows->pluck('identifier')->filter()->unique()->values());
         $placements = $this->placementsInSemester($exam, $students);
 
         $valid = [];
-        $firstLineByDni = [];
+        $firstLine = [];
 
         foreach ($rows as $row) {
-            $errors = $this->validate($row, $exam);
+            /** @var AnswerSheetRow $row */
+            $errors = $this->checkSheet($row, $keys);
+            $graded = null;
 
-            if (! $errors && isset($firstLineByDni[$row->dni])) {
-                $errors[] = "DNI repetido en el archivo (ya aparece en la línea {$firstLineByDni[$row->dni]}).";
+            if (! $errors) {
+                $graded = $this->grader->grade($exam, $keys["{$row->group}-{$row->theme}"], $row->answers);
+                $errors = $graded['errors'];
+            }
+
+            if (! $errors && isset($firstLine[$row->identifier])) {
+                $errors[] = "Identificador repetido en el archivo (ya aparece en la línea {$firstLine[$row->identifier]}).";
             }
 
             if ($errors) {
@@ -61,8 +76,8 @@ class ExamResultImporter
                 continue;
             }
 
-            $firstLineByDni[$row->dni] = $row->line;
-            $student = $students->get($row->dni);
+            $firstLine[$row->identifier] = $row->line;
+            $student = $students->get($row->identifier);
 
             if (! $student) {
                 $report->addNotFound($row);
@@ -70,32 +85,13 @@ class ExamResultImporter
                 continue;
             }
 
-            $group = $placements[$student->id]['group'] ?? null;
-
-            if ($exam->semester_id && ! $group) {
-                $report->addError($row, ['El estudiante no tiene matrícula aprobada en el semestre del examen.']);
+            if ($studentErrors = $this->checkStudent($exam, $student, $row, $placements[$student->id] ?? null)) {
+                $report->addError($row, $studentErrors);
 
                 continue;
             }
 
-            if ($exam->group && $group !== $exam->group) {
-                $report->addError($row, ["El estudiante es del grupo {$group}; el examen es solo para el grupo {$exam->group}."]);
-
-                continue;
-            }
-
-            [$correct, $wrong, $blank] = [(int) $row->correct, (int) $row->wrong, (int) $row->blank];
-
-            $valid[] = [
-                'exam_id' => $exam->id,
-                'student_id' => $student->id,
-                'correct' => $correct,
-                'wrong' => $wrong,
-                'blank' => $blank,
-                'score' => $exam->score($correct, $wrong, $blank),
-                'group' => $group,
-                'career_id' => $placements[$student->id]['career_id'] ?? null,
-            ];
+            $valid[] = ['student' => $student, 'row' => $row, 'graded' => $graded, 'placement' => $placements[$student->id]];
         }
 
         $report->imported = count($valid);
@@ -108,37 +104,68 @@ class ExamResultImporter
     }
 
     /** @return list<string> */
-    private function validate(ResultRow $row, Exam $exam): array
+    private function checkSheet(AnswerSheetRow $row, array $keys): array
     {
         $errors = [];
 
-        if (! preg_match('/^\d{8}$/', $row->dni)) {
-            $errors[] = 'DNI inválido: debe tener 8 dígitos.';
+        if ($row->identifier === '') {
+            $errors[] = 'Falta el identificador del estudiante.';
         }
-
-        $labels = ['correct' => 'correctas', 'wrong' => 'incorrectas', 'blank' => 'en_blanco'];
-        foreach ($labels as $field => $label) {
-            if ($row->{$field} === null || ! ctype_digit($row->{$field})) {
-                $errors[] = "\"{$label}\" debe ser un número entero mayor o igual a 0.";
-            }
+        if (! isset(Career::GROUPS[$row->group])) {
+            $errors[] = "Grupo inválido: \"{$row->group}\" (A, B o C).";
         }
-
-        if (! $errors && $exam->total_questions) {
-            $sum = (int) $row->correct + (int) $row->wrong + (int) $row->blank;
-
-            if ($sum !== $exam->total_questions) {
-                $errors[] = "La suma de respuestas ({$sum}) no coincide con el total de preguntas ({$exam->total_questions}).";
-            }
+        if (! in_array($row->theme, Exam::THEMES, true)) {
+            $errors[] = "Tema inválido: \"{$row->theme}\" (P, Q, R, S o T).";
+        }
+        if (! $errors && ! isset($keys["{$row->group}-{$row->theme}"])) {
+            $errors[] = "No hay clave completa para el grupo {$row->group}, tema {$row->theme}.";
         }
 
         return $errors;
     }
 
+    /** @return list<string> */
+    private function checkStudent(Exam $exam, User $student, AnswerSheetRow $row, ?array $placement): array
+    {
+        if (! $placement) {
+            return ['El estudiante no tiene matrícula aprobada en el ciclo del examen.'];
+        }
+
+        if ($placement['group'] !== $row->group) {
+            return ["El estudiante es del grupo {$placement['group']}, pero marcó el grupo {$row->group}."];
+        }
+
+        $standing = $this->attendance->standing($student, $exam->semester);
+        if ($standing['status'] === AttendanceRules::STATUS_DISABLED) {
+            return ["Estudiante inhabilitado por inasistencia ({$standing['absence_percent']} % de faltas): no puede rendir el examen."];
+        }
+
+        return [];
+    }
+
     /**
-     * Carrera y grupo de cada estudiante: los de su matrícula aprobada en el
-     * semestre del examen. Sin semestre (exámenes antiguos), sin datos.
+     * Estudiantes por identificador: DNI, o código de matrícula del ciclo del examen.
      *
-     * @return array<int, array{group: ?string, career_id: ?int}> student_id => ubicación
+     * @return Collection<string, User>
+     */
+    private function studentsByIdentifier(Exam $exam, Collection $identifiers): Collection
+    {
+        if (config('optical_reader.identifier') === 'enrollment_code') {
+            return Enrollment::with('student')
+                ->where('semester_id', $exam->semester_id)
+                ->whereIn('enrollment_code', $identifiers)
+                ->get()
+                ->filter(fn (Enrollment $e) => $e->student)
+                ->mapWithKeys(fn (Enrollment $e) => [$e->enrollment_code => $e->student]);
+        }
+
+        return User::where('role', User::ROLE_ESTUDIANTE)->whereIn('dni', $identifiers)->get()->keyBy('dni');
+    }
+
+    /**
+     * Carrera y grupo de cada estudiante: los de su matrícula aprobada en el ciclo del examen.
+     *
+     * @return array<int, array{group: string, career_id: ?int}>
      */
     private function placementsInSemester(Exam $exam, Collection $students): array
     {
@@ -160,11 +187,29 @@ class ExamResultImporter
     {
         DB::transaction(function () use ($exam, $valid, $report, $actor, $fileName) {
             $replaced = $exam->results()->count();
-            $exam->results()->delete();
+            $exam->results()->delete(); // los resultados por curso se borran en cascada
 
             $now = now();
-            foreach (array_chunk($valid, 500) as $chunk) {
-                ExamResult::insert(array_map(fn ($r) => [...$r, 'created_at' => $now, 'updated_at' => $now], $chunk));
+            foreach ($valid as ['student' => $student, 'row' => $row, 'graded' => $graded, 'placement' => $placement]) {
+                $result = ExamResult::create([
+                    'exam_id' => $exam->id,
+                    'student_id' => $student->id,
+                    'theme' => $row->theme,
+                    'answers' => $row->answersString(),
+                    'correct' => $graded['correct'],
+                    'wrong' => $graded['wrong'],
+                    'blank' => $graded['blank'],
+                    'score' => $graded['score'],
+                    'tiebreak_correct' => $graded['tiebreak_correct'],
+                    'group' => $placement['group'],
+                    'career_id' => $placement['career_id'],
+                ]);
+
+                ExamResultCourse::insert(array_map(fn ($courseId, $c) => [
+                    'exam_result_id' => $result->id, 'course_id' => $courseId,
+                    'correct' => $c['correct'], 'wrong' => $c['wrong'], 'blank' => $c['blank'], 'score' => $c['score'],
+                    'created_at' => $now, 'updated_at' => $now,
+                ], array_keys($graded['courses']), $graded['courses']));
             }
 
             $this->ranking->recalculate($exam);

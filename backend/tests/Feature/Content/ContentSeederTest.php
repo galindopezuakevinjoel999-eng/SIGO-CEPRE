@@ -25,8 +25,8 @@ class ContentSeederTest extends TestCase
 
     public function test_crea_las_faqs_por_categoria(): void
     {
-        $this->assertSame(12, Faq::count());
-        $this->assertEquals(['matricula' => 5, 'pagos' => 3, 'examen' => 2, 'general' => 2], Faq::all()->countBy('category')->all());
+        $this->assertSame(14, Faq::count());
+        $this->assertEquals(['matricula' => 5, 'pagos' => 3, 'examen' => 4, 'general' => 2], Faq::all()->countBy('category')->all());
         $this->assertTrue(Faq::all()->every(fn (Faq $faq) => $faq->active && $faq->keywords));
     }
 
@@ -55,6 +55,27 @@ class ContentSeederTest extends TestCase
             'En el Ciclo Ordinario II 2026: 3 vacantes por carrera; Enfermería y Psicología, 2.',
             $this->answer('¿Cuántas vacantes hay por carrera?'),
         );
+    }
+
+    public function test_reglas_de_evaluacion_y_faltas(): void
+    {
+        $this->assertSame(
+            'Cada examen tiene 60 preguntas. Cada respuesta correcta vale +5 puntos, cada pregunta en blanco +0.5 y cada incorrecta −0.1. Hay dos exámenes por ciclo; el segundo tiene además 2 preguntas de quechua que no suman puntaje: solo sirven para desempatar.',
+            $this->answer('¿Cómo se califica el examen?'),
+        );
+        $this->assertSame(
+            'Si rendiste los dos exámenes, tu nota final es el promedio de ambos. Si solo rendiste el segundo, tu nota final es la del segundo examen. Si no rendiste el segundo examen, no puedes ingresar.',
+            $this->answer('¿Cómo se calcula mi nota final?'),
+        );
+
+        $admission = $this->answer('¿Cómo se define quién ingresa a la universidad?');
+        foreach (['de 120 o más', 'quechua', 'ingresan todos los empatados', 'Si nadie llega a 120'] as $text) {
+            $this->assertStringContainsString($text, $admission);
+        }
+
+        $absences = $this->answer('¿Las faltas pueden impedirme rendir los exámenes?');
+        $this->assertStringContainsString('30 % de las sesiones con asistencia registrada', $absences);
+        $this->assertStringContainsString('clases de 2 horas o más', $absences);
     }
 
     public function test_requisitos_y_contacto(): void

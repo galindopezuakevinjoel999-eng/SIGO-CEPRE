@@ -7,11 +7,11 @@ use App\Http\Requests\Exam\ExamRequest;
 use App\Http\Requests\Exam\ImportExamResultsRequest;
 use App\Models\Exam;
 use App\Services\AuditLogger;
-use App\Services\Exams\AdmissionService;
-use App\Services\Exams\CsvTemplateReader;
+use App\Services\Exams\CsvAnswerSheetReader;
 use App\Services\Exams\ExamRanking;
 use App\Services\Exams\ExamResultImporter;
 use App\Services\Exams\InvalidResultFile;
+use App\Services\Exams\ResultReaders;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -75,27 +75,29 @@ class ExamController extends Controller
         return response()->json(['success' => true]);
     }
 
-    /** Plantilla CSV vacía: dni,correctas,incorrectas,en_blanco */
-    public function template()
+    /** Plantilla CSV del examen (formato alternativo al .DAT): identificador,grupo,tema,r1..rN */
+    public function template(Exam $exam)
     {
-        Gate::authorize('create', Exam::class);
+        Gate::authorize('import', $exam);
 
-        return response(CsvTemplateReader::template(), 200, [
+        return response(CsvAnswerSheetReader::template($exam->questionCount()), 200, [
             'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="plantilla-resultados.csv"',
+            'Content-Disposition' => 'attachment; filename="plantilla-respuestas-examen-'.$exam->exam_number.'.csv"',
         ]);
     }
 
     /**
-     * Importa el CSV. Responde el informe: importados, DNI no encontrados y
-     * filas con errores. 422 si el archivo no tiene la estructura esperada o
-     * si ninguna fila se pudo importar (los resultados anteriores se conservan).
+     * Importa las hojas de respuestas: el .DAT del lector óptico o un CSV.
+     * Responde el informe: importados, identificadores no encontrados y hojas
+     * con errores. 422 si el archivo no tiene la estructura esperada o si
+     * ninguna hoja se pudo importar (los resultados anteriores se conservan).
      */
-    public function import(ImportExamResultsRequest $request, Exam $exam, ExamResultImporter $importer, CsvTemplateReader $reader)
+    public function import(ImportExamResultsRequest $request, Exam $exam, ExamResultImporter $importer)
     {
         $file = $request->file('file');
 
         try {
+            $reader = ResultReaders::forExtension($file->getClientOriginalExtension());
             $report = $importer->import($exam, $reader, $file->getRealPath(), $request->user(), $file->getClientOriginalName());
         } catch (InvalidResultFile $e) {
             return response()->json(['message' => $e->getMessage()], 422);
@@ -127,34 +129,6 @@ class ExamController extends Controller
                 ->orderBy('id')
                 ->paginate(100)
         );
-    }
-
-    /** Ingresantes por carrera según vacantes y puntaje mínimo del ciclo (admin y coordinador). */
-    public function admitted(Exam $exam, AdmissionService $admission)
-    {
-        Gate::authorize('view', $exam);
-
-        $careers = collect($admission->forExam($exam))->map(fn ($c) => [
-            ...$c,
-            'admitted' => array_map(fn ($r) => $this->admittedRow($r), $c['admitted']),
-            'others' => array_map(fn ($r) => $this->admittedRow($r), $c['others']),
-        ]);
-
-        return response()->json([
-            'exam' => $exam->only(['id', 'name', 'date', 'status']),
-            'min_admission_score' => $exam->semester?->min_admission_score,
-            'careers' => $careers,
-        ]);
-    }
-
-    private function admittedRow($result): array
-    {
-        return [
-            'student' => $result->student?->only(['id', 'name', 'dni']),
-            'score' => $result->score,
-            'rank' => $result->rank,
-            'rank_in_career' => $result->rank_in_career,
-        ];
     }
 
     /** Publica los resultados: desde ahora los estudiantes los ven (RF33). */
