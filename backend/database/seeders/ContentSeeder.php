@@ -132,7 +132,7 @@ class ContentSeeder extends Seeder
             [
                 'category' => 'examen',
                 'question' => '¿Las faltas pueden impedirme rendir los exámenes?',
-                'answer' => "Sí. Si tus faltas llegan al {$this->points('absence_max_percent', 30)} % de las sesiones con asistencia registrada del ciclo, quedas inhabilitado y no puedes rendir el examen. Solo se toma asistencia en clases de 2 horas o más. Cada ciclo empiezas de cero: las faltas de ciclos anteriores no cuentan.",
+                'answer' => "Sí. Si tus faltas llegan al {$this->points('absence_max_percent', 30)} % de las sesiones programadas del ciclo, quedas inhabilitado y no puedes rendir el examen. Los docentes llaman lista en cada clase de 2 horas o más, de lunes a viernes; las sesiones programadas son esas clases de tu aula durante todo el ciclo. En el sistema puedes ver cuántas faltas llevas y con cuántas quedarías inhabilitado. Cada ciclo empiezas de cero: las faltas de ciclos anteriores no cuentan.",
                 'keywords' => ['faltas', 'asistencia', 'inhabilitado', '30%', 'examen'],
             ],
             // ── General ──

@@ -74,8 +74,8 @@ class ContentSeederTest extends TestCase
         }
 
         $absences = $this->answer('¿Las faltas pueden impedirme rendir los exámenes?');
-        $this->assertStringContainsString('30 % de las sesiones con asistencia registrada', $absences);
-        $this->assertStringContainsString('clases de 2 horas o más', $absences);
+        $this->assertStringContainsString('30 % de las sesiones programadas del ciclo', $absences);
+        $this->assertStringContainsString('clase de 2 horas o más', $absences);
     }
 
     public function test_requisitos_y_contacto(): void

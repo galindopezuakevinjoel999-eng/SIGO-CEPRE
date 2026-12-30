@@ -3,18 +3,25 @@
 namespace Tests\Feature\Academic;
 
 use App\Models\Attendance;
+use App\Models\Classroom;
+use App\Models\Enrollment;
 use App\Models\Schedule;
 use App\Models\Semester;
 use App\Models\SystemSetting;
 use App\Models\User;
+use App\Reports\Support\ReportFilters;
+use App\Reports\Support\ReportQueries;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
  * Reglas oficiales de asistencia:
  *  - Solo se toma asistencia en horarios de 2 horas o más (attendance_min_minutes).
- *  - % de faltas = faltas / sesiones registradas del ciclo.
+ *  - % de faltas = faltas / sesiones programadas del ciclo (horarios del aula
+ *    × días de clase entre el inicio y el fin de clases).
  *    20 % → en riesgo; 30 % → inhabilitado (no rinde el examen).
+ *  - Sin fechas de clases ni matrícula con aula, se usan las sesiones registradas
+ *    (las pruebas de la primera parte usan este caso).
  */
 class AttendanceRulesTest extends TestCase
 {
@@ -134,10 +141,9 @@ class AttendanceRulesTest extends TestCase
         ]);
     }
 
-    public function test_una_falta_en_la_primera_sesion_inhabilita_desde_el_inicio(): void
+    public function test_sin_programacion_se_usan_las_sesiones_registradas(): void
     {
-        // Consecuencia directa de calcular sobre las sesiones registradas:
-        // 1 falta de 1 sesión = 100 %. Se recupera al registrarse más sesiones.
+        // Ciclo sin fechas de clases: 1 falta de 1 sesión registrada = 100 %.
         $this->record($this->twoHours, 1, 'absent')->assertCreated();
         $this->assertSame('inhabilitado', $this->studentStatus());
 
@@ -145,6 +151,103 @@ class AttendanceRulesTest extends TestCase
             $this->record($this->twoHours, $day, 'present')->assertCreated();
         }
         $this->assertSame('activo', $this->studentStatus()); // 1/10 = 10 %
+    }
+
+    // ---------- Sesiones programadas del ciclo ----------
+
+    /**
+     * Ciclo de 10 semanas (lunes 07/09 a viernes 13/11/2026) con dos bloques de
+     * 2 horas en el aula del estudiante: lunes y miércoles + martes y jueves
+     * = 4 sesiones por semana × 10 = 40 sesiones. Límite: 30 % = 12 faltas.
+     * La tutoría de 1 hora del viernes no cuenta.
+     *
+     * @return array{0: Schedule, 1: Schedule}
+     */
+    private function tenWeekCycle(): array
+    {
+        $this->cycle->update(['classes_start' => '2026-09-07', 'classes_end' => '2026-11-13']);
+        $classroom = Classroom::factory()->create();
+        Enrollment::factory()->approved()->for($this->student, 'student')->create(['semester_id' => $this->cycle->id, 'classroom_id' => $classroom->id]);
+
+        $schedule = fn (array $days, array $extra = []) => Schedule::factory()->for($this->cycle)->create(['classroom_id' => $classroom->id, 'days' => $days, ...$extra]);
+        $schedule(['viernes'], ['start_time' => '10:00', 'end_time' => '11:00']);
+        Schedule::factory()->for($this->cycle)->create(['days' => ['viernes']]); // otra aula: no cuenta
+
+        return [$schedule(['lunes', 'miércoles']), $schedule(['martes', 'jueves'])];
+    }
+
+    /** $count faltas en días distintos del horario. */
+    private function absences(Schedule $schedule, int $count): void
+    {
+        foreach (range(1, $count) as $day) {
+            $this->record($schedule, $day, 'absent')->assertCreated();
+        }
+    }
+
+    public function test_el_porcentaje_se_calcula_sobre_las_sesiones_programadas(): void
+    {
+        [$monWed] = $this->tenWeekCycle();
+
+        $this->absences($monWed, 1);  // 1/40 = 2,5 %: una falta al inicio ya no inhabilita
+        $this->assertSame('activo', $this->studentStatus());
+
+    }
+
+    public function test_en_riesgo_con_8_e_inhabilitado_con_12_faltas_de_40(): void
+    {
+        [$monWed, $tueThu] = $this->tenWeekCycle();
+
+        $this->absences($monWed, 7);
+        $this->assertSame('activo', $this->studentStatus());      // 7/40 = 17,5 %
+
+        $this->absences($tueThu, 1);
+        $this->assertSame('en_riesgo', $this->studentStatus());   // 8/40 = 20 %
+
+        foreach (range(2, 4) as $day) {
+            $this->record($tueThu, $day, 'absent')->assertCreated();
+        }
+        $this->assertSame('en_riesgo', $this->studentStatus());   // 11/40 = 27,5 %
+
+        $this->record($tueThu, 5, 'absent')->assertCreated();
+        $this->assertSame('inhabilitado', $this->studentStatus()); // 12/40 = 30 %
+
+        $this->assertDatabaseHas('notifications_system', [
+            'user_id' => $this->student->id,
+            'message' => 'Tu estatus ha cambiado a inhabilitado: 12 faltas de 40 sesiones (30 %).',
+        ]);
+    }
+
+    public function test_el_estudiante_ve_sus_faltas_y_el_limite(): void
+    {
+        [$monWed] = $this->tenWeekCycle();
+        $this->absences($monWed, 3);
+
+        $this->actingAs($this->student)->getJson('/api/me/attendance')
+            ->assertOk()
+            ->assertJson([
+                'absences' => 3,
+                'planned_sessions' => 40,
+                'recorded_sessions' => 3,
+                'sessions' => 40,
+                'absence_limit' => 12,
+                'absence_percent' => 7.5,
+                'status' => 'activo',
+                'max_percent' => 30,
+            ]);
+
+        $this->actingAs($this->teacher)->getJson('/api/me/attendance')->assertForbidden();
+    }
+
+    public function test_el_reporte_usa_las_sesiones_programadas(): void
+    {
+        [$monWed] = $this->tenWeekCycle();
+        $this->absences($monWed, 2);
+
+        $row = app(ReportQueries::class)->attendanceByStudent(new ReportFilters($this->cycle))->get($this->student->id);
+
+        $this->assertSame(40, $row['planned']);
+        $this->assertSame(5.0, $row['absence_percent']); // 2/40, no 2/2
+        $this->assertSame('activo', $row['risk']);
     }
 
     // ---------- Horarios de 2 horas o más ----------

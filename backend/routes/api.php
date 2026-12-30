@@ -84,6 +84,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::apiResource('materials', MaterialController::class);
     // Exámenes y resultados (RF30–RF34). Permisos en ExamPolicy.
     // Flujo: crear examen 1 o 2 → claves por grupo y tema → importar .DAT/CSV → publicar.
+    Route::get('/me/attendance', [AttendanceController::class, 'mine'])->name('attendance.mine');
     Route::get('/me/exam-results', [ExamResultController::class, 'mine'])->name('exams.mine');
     Route::apiResource('exams', ExamController::class);
     Route::get('/exams/{exam}/answer-keys', [ExamAnswerKeyController::class, 'index'])->name('exams.answer-keys');

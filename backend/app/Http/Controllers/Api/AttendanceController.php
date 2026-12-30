@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Attendance;
 use App\Models\Schedule;
+use App\Models\Semester;
 use App\Models\User;
 use App\Services\AttendanceRules;
 use Closure;
@@ -22,6 +23,21 @@ class AttendanceController extends Controller
         }
 
         return response()->json($query->paginate(20));
+    }
+
+    /**
+     * Situación de asistencia del estudiante en el ciclo activo: faltas,
+     * sesiones programadas, faltas con las que queda inhabilitado y estado.
+     */
+    public function mine(Request $request, AttendanceRules $rules)
+    {
+        abort_unless($request->user()->isEstudiante(), 403, 'Solo para estudiantes.');
+
+        return response()->json([
+            ...$rules->standing($request->user(), Semester::current()),
+            'warning_percent' => $rules->warningPercent(),
+            'max_percent' => $rules->maxPercent(),
+        ]);
     }
 
     public function store(Request $request)

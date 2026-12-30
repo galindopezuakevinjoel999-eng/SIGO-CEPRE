@@ -96,10 +96,13 @@ class ReportQueries
     /**
      * Asistencia por estudiante en los horarios del semestre.
      *
-     * @return Collection<int, array{student_id: int, total: int, present: int, late: int, absent: int, rate: ?float, risk: string}>
+     * @return Collection<int, array{student_id: int, total: int, planned: int, present: int, late: int, absent: int, rate: ?float, risk: string}>
      */
     public function attendanceByStudent(ReportFilters $filters): Collection
     {
+        // % de faltas sobre las sesiones programadas del ciclo (ver AttendanceRules).
+        $planned = $this->attendance->plannedSessionsByStudent($filters->semester);
+
         return $this->attendances($filters)
             ->selectRaw('student_id, count(*) as total')
             ->selectRaw("sum(case when status = 'present' then 1 else 0 end) as present")
@@ -107,16 +110,22 @@ class ReportQueries
             ->selectRaw("sum(case when status = 'absent' then 1 else 0 end) as absent")
             ->groupBy('student_id')
             ->get()
-            ->map(fn ($row) => [
-                'student_id' => (int) $row->student_id,
-                'total' => (int) $row->total,
-                'present' => (int) $row->present,
-                'late' => (int) $row->late,
-                'absent' => (int) $row->absent,
-                'rate' => self::rate((int) $row->present + (int) $row->late, (int) $row->total),
-                'absence_percent' => AttendanceRules::percent((int) $row->absent, (int) $row->total),
-                'risk' => $this->attendance->statusFor(AttendanceRules::percent((int) $row->absent, (int) $row->total)),
-            ])
+            ->map(function ($row) use ($planned) {
+                $base = AttendanceRules::sessionBase((int) $planned->get((int) $row->student_id, 0), (int) $row->total);
+                $absencePercent = AttendanceRules::percent((int) $row->absent, $base);
+
+                return [
+                    'student_id' => (int) $row->student_id,
+                    'total' => (int) $row->total,
+                    'planned' => (int) $planned->get((int) $row->student_id, 0),
+                    'present' => (int) $row->present,
+                    'late' => (int) $row->late,
+                    'absent' => (int) $row->absent,
+                    'rate' => self::rate((int) $row->present + (int) $row->late, (int) $row->total),
+                    'absence_percent' => $absencePercent,
+                    'risk' => $this->attendance->statusFor($absencePercent),
+                ];
+            })
             ->keyBy('student_id');
     }
 
@@ -136,7 +145,6 @@ class ReportQueries
             ));
     }
 
-    /** @return array{0: int, 1: int} [en riesgo desde, inhabilitado desde] */
     /** @return array{0: float, 1: float} [% de faltas para en riesgo, % para inhabilitado] */
     public function absencePercents(): array
     {
