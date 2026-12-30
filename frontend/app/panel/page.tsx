@@ -28,7 +28,17 @@ async function StudentSummary({ user }: { user: User }) {
         </section>
       )}
 
-      {standing && (
+      {standing && standing.sessions === 0 && (
+        <section className="rounded-lg border border-slate-200 bg-white p-4">
+          <h2 className="font-medium text-slate-900">Asistencia del ciclo</h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Aún no tienes sesiones en el ciclo. Cuando tu inscripción sea aprobada y se te asigne un aula, aquí verás tus
+            faltas y con cuántas quedarías inhabilitado.
+          </p>
+        </section>
+      )}
+
+      {standing && standing.sessions > 0 && (
         <section className="rounded-lg border border-slate-200 bg-white p-4">
           <div className="flex items-center justify-between">
             <h2 className="font-medium text-slate-900">Asistencia del ciclo</h2>
