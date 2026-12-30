@@ -16,7 +16,9 @@ class AttendanceController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Attendance::query();
+        $query = Attendance::with(['course:id,code,name', 'schedule:id,start_time,end_time'])
+            ->orderByDesc('date')
+            ->orderByDesc('id');
 
         if ($request->user()->isEstudiante()) {
             $query->where('student_id', $request->user()->id);

@@ -14,11 +14,11 @@ export interface NavItem {
 export const NAVIGATION: Record<Role, NavItem[]> = {
   estudiante: [
     { label: 'Inicio', href: '/panel', ready: true },
-    { label: 'Mi perfil', href: '/panel/perfil', ready: false },
-    { label: 'Mi inscripción', href: '/panel/inscripcion', ready: false },
-    { label: 'Mis pagos', href: '/panel/pagos', ready: false },
-    { label: 'Mi asistencia', href: '/panel/asistencia', ready: false },
-    { label: 'Mis resultados', href: '/panel/resultados', ready: false },
+    { label: 'Mi perfil', href: '/panel/perfil', ready: true },
+    { label: 'Mi inscripción', href: '/panel/inscripcion', ready: true },
+    { label: 'Mis pagos', href: '/panel/pagos', ready: true },
+    { label: 'Mi asistencia', href: '/panel/asistencia', ready: true },
+    { label: 'Mis resultados', href: '/panel/resultados', ready: true },
   ],
   docente: [
     { label: 'Inicio', href: '/panel', ready: true },

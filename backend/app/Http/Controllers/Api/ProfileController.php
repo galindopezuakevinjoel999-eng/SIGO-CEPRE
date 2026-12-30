@@ -28,19 +28,25 @@ class ProfileController extends Controller
         $user = $request->user();
 
         $rules = [
-            'name' => ['required', 'string', 'min:2'],
-            'phone' => ['nullable', 'string'],
+            'name' => ['required', 'string', 'min:2', 'max:150'],
+            // Celular del Perú: 9 dígitos que empiezan con 9.
+            'phone' => ['nullable', 'string', 'regex:/^9\d{8}$/'],
             'photo_url' => ['nullable', 'string'],
         ];
 
         // DNI: solo se puede establecer si está vacío (primera vez)
         if (empty($user->dni)) {
-            $rules['dni'] = ['nullable', 'string', Rule::unique('users')->ignore($user->id)];
+            $rules['dni'] = ['nullable', 'string', 'digits:8', Rule::unique('users')->ignore($user->id)];
         }
         // Si ya tiene DNI, no permitir cambiarlo
         // (si intentan enviarlo, simplemente lo ignoramos)
 
-        $data = $request->validate($rules);
+        $data = $request->validate($rules, [
+            'name.required' => 'Indica tus apellidos y nombres.',
+            'phone.regex' => 'El celular debe tener 9 dígitos y empezar con 9.',
+            'dni.digits' => 'El DNI debe tener 8 dígitos.',
+            'dni.unique' => 'Ese DNI ya está registrado en otra cuenta. Si es tuyo, comunícate con la administración.',
+        ]);
 
         // Si ya tiene DNI, remover del update
         if (! empty($user->dni)) {

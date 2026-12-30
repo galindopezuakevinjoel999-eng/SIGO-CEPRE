@@ -26,6 +26,7 @@ use App\Http\Controllers\Admin\Content\AnnouncementController as AdminAnnounceme
 use App\Http\Controllers\Admin\Content\FaqController as AdminFaqController;
 use App\Http\Controllers\Admin\Content\HomeBlockController as AdminHomeBlockController;
 use App\Http\Controllers\Admin\ReportController;
+use App\Http\Controllers\Api\StudentPortalController;
 use App\Http\Controllers\Api\UserController;
 
 Route::prefix('auth')->group(function () {
@@ -84,6 +85,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::apiResource('materials', MaterialController::class);
     // Exámenes y resultados (RF30–RF34). Permisos en ExamPolicy.
     // Flujo: crear examen 1 o 2 → claves por grupo y tema → importar .DAT/CSV → publicar.
+    Route::get('/me/enrollment', [StudentPortalController::class, 'enrollment'])->name('me.enrollment');
     Route::get('/me/attendance', [AttendanceController::class, 'mine'])->name('attendance.mine');
     Route::get('/me/exam-results', [ExamResultController::class, 'mine'])->name('exams.mine');
     Route::apiResource('exams', ExamController::class);
