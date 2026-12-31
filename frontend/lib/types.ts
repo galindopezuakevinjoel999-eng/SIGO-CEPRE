@@ -137,3 +137,85 @@ export interface ExamHistory {
     courses: { course: { code: string; name: string } | null; correct: number; wrong: number; blank: number; score: number }[];
   }[];
 }
+
+// ---------- Sitio público (GET /api/public/*) ----------
+
+export interface PublicCycle {
+  code: string;
+  name: string;
+  enrollment_open: boolean;
+  enrollment_start: string | null;
+  enrollment_end: string | null;
+  classes_start: string | null;
+  classes_end: string | null;
+  plans: { key: string; label: string; installments: number[]; total: number }[];
+}
+
+export interface CareerGroup {
+  group: string;
+  label: string;
+  careers: { code: string; name: string; description: string | null; vacancies: number | null }[];
+}
+
+export interface CycleInfo {
+  cycle: PublicCycle | null;
+  career_groups: CareerGroup[];
+}
+
+export interface NewsSummary {
+  id: string;
+  title: string;
+  slug: string;
+  summary: string | null;
+  cover_image_url: string | null;
+  tags: string[];
+  published_at: string;
+}
+
+export interface NewsDetail extends NewsSummary {
+  content: string;
+  author_name: string | null;
+}
+
+export interface Announcement {
+  id: string;
+  title: string;
+  content: string;
+  type: 'aviso' | 'comunicado';
+  priority: 'alta' | 'media' | 'baja';
+  audience: { scope: 'todos' | 'grupo' | 'carrera'; groups: string[]; career_codes: string[] };
+  valid_from: string | null;
+  valid_until: string | null;
+  attachments: { name: string; url: string }[];
+}
+
+export interface Faq {
+  question: string;
+  answer: string;
+  category: 'matricula' | 'pagos' | 'examen' | 'horarios' | 'general';
+}
+
+export interface HomeBlock {
+  id: string;
+  type: 'banner' | 'fechas' | 'carreras' | 'cta';
+  order: number;
+  data: {
+    title?: string;
+    subtitle?: string;
+    text?: string;
+    cta?: { label: string; href: string };
+  };
+}
+
+export interface PublicHome extends CycleInfo {
+  contact: {
+    office: string | null;
+    office_hours: string | null;
+    phones: string[];
+    email: string | null;
+    payment_place: string | null;
+  };
+  blocks: HomeBlock[];
+  latest_news: NewsSummary[];
+  announcements: Announcement[];
+}

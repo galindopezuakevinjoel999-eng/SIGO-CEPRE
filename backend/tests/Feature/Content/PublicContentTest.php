@@ -2,10 +2,12 @@
 
 namespace Tests\Feature\Content;
 
+use App\Models\Career;
 use App\Models\Content\Announcement;
 use App\Models\Content\Faq;
 use App\Models\Content\HomeBlock;
 use App\Models\Content\News;
+use App\Models\Semester;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\RefreshMongoDatabase;
 use Tests\TestCase;
@@ -182,9 +184,58 @@ class PublicContentTest extends TestCase
             ->assertJsonPath('announcements.0.title', 'Aviso vigente');
     }
 
+    // ---------- Ciclo y carreras ----------
+
+    public function test_ciclo_con_fechas_montos_y_carreras_con_vacantes(): void
+    {
+        $this->travelTo(now()->setDate(2026, 8, 10)->setTime(12, 0));
+        $semester = Semester::factory()->active()->create([
+            'name' => 'Ciclo Ordinario II 2026',
+            'enrollment_start' => '2026-08-03',
+            'enrollment_end' => '2026-08-21',
+            'classes_start' => '2026-09-07',
+            'classes_end' => '2026-11-13',
+            'payment_plans' => [
+                'unico' => ['label' => 'Pago único', 'installments' => [600]],
+                'fraccionado' => ['label' => 'Pago fraccionado', 'installments' => [500, 150]],
+            ],
+        ]);
+        $sistemas = Career::factory()->create(['code' => 'SIS', 'name' => 'Ingeniería de Sistemas', 'group' => 'A']);
+        Career::factory()->create(['code' => 'ENF', 'name' => 'Enfermería', 'group' => 'B']);
+        Career::factory()->create(['code' => 'OLD', 'name' => 'Inactiva', 'group' => 'A', 'status' => 'inactive']);
+        $semester->careers()->attach($sistemas->id, ['vacancies' => 3]);
+
+        $this->getJson('/api/public/cycle')
+            ->assertOk()
+            ->assertJsonPath('cycle.name', 'Ciclo Ordinario II 2026')
+            ->assertJsonPath('cycle.enrollment_open', true)
+            ->assertJsonPath('cycle.enrollment_start', '2026-08-03')
+            ->assertJsonPath('cycle.classes_end', '2026-11-13')
+            ->assertJsonPath('cycle.plans.1.key', 'fraccionado')
+            ->assertJsonPath('cycle.plans.1.total', 650)
+            ->assertJsonCount(2, 'career_groups') // C no tiene carreras activas
+            ->assertJsonPath('career_groups.0.label', 'Ingenierías')
+            ->assertJsonCount(1, 'career_groups.0.careers')
+            ->assertJsonPath('career_groups.0.careers.0.vacancies', 3)
+            ->assertJsonPath('career_groups.1.careers.0.vacancies', null)
+            ->assertJsonMissingPath('career_groups.0.careers.0.id');
+
+        $this->getJson('/api/public/home')->assertJsonPath('cycle.code', $semester->code);
+    }
+
+    public function test_sin_ciclo_activo_igual_lista_carreras(): void
+    {
+        Career::factory()->create(['group' => 'C']);
+
+        $this->getJson('/api/public/cycle')
+            ->assertOk()
+            ->assertJsonPath('cycle', null)
+            ->assertJsonPath('career_groups.0.group', 'C');
+    }
+
     public function test_no_requiere_sesion(): void
     {
-        foreach (['/api/public/home', '/api/public/news', '/api/public/announcements', '/api/public/faqs'] as $url) {
+        foreach (['/api/public/home', '/api/public/cycle', '/api/public/news', '/api/public/announcements', '/api/public/faqs'] as $url) {
             $this->getJson($url)->assertOk();
         }
     }

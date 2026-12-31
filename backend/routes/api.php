@@ -40,6 +40,7 @@ Route::prefix('auth')->group(function () {
 // Sitio público (sin sesión). Contenido en MongoDB: solo lo publicado y vigente.
 Route::prefix('public')->middleware('throttle:60,1')->group(function () {
     Route::get('/home', [PublicController::class, 'home']);
+    Route::get('/cycle', [PublicController::class, 'cycle']);
     Route::get('/news', [PublicController::class, 'news']);
     Route::get('/news/{slug}', [PublicController::class, 'newsShow']);
     Route::get('/announcements', [PublicController::class, 'announcements']);

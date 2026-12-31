@@ -162,7 +162,8 @@ class ContentSeeder extends Seeder
                 'data' => [
                     'title' => 'CEPRE UNAJMA',
                     'subtitle' => 'Centro Pre Universitario - Universidad Nacional José María Arguedas',
-                    'text' => $cycle ? "Inscripciones abiertas para el {$cycle->name}." : 'Prepárate para tu ingreso a la universidad.',
+                    // Si la inscripción está abierta o no lo muestra la portada con el ciclo activo.
+                    'text' => 'Prepárate para tu ingreso a la Universidad Nacional José María Arguedas.',
                     'cta' => ['label' => 'Inscríbete', 'href' => '/login'],
                 ],
             ],

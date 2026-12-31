@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Career;
 use App\Models\Content\Announcement;
 use App\Models\Content\Faq;
 use App\Models\Content\HomeBlock;
 use App\Models\Content\News;
+use App\Models\Semester;
 use App\Models\SystemSetting;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -32,10 +34,17 @@ class PublicController extends Controller
                 'email' => SystemSetting::getValue('contact_email'),
                 'payment_place' => SystemSetting::getValue('payment_place'),
             ],
+            ...$this->cycleData(),
             'blocks' => HomeBlock::where('active', true)->orderBy('order')->get(),
             'latest_news' => News::published()->orderByDesc('published_at')->limit(self::HOME_NEWS)->get()->map->only($this->newsSummaryFields()),
             'announcements' => $this->currentAnnouncements()->take(self::HOME_ANNOUNCEMENTS)->values(),
         ]);
+    }
+
+    /** Ciclo activo (fechas, montos, si la inscripción está abierta) y carreras por grupo. */
+    public function cycle()
+    {
+        return response()->json($this->cycleData());
     }
 
     public function news(Request $request)
@@ -101,6 +110,54 @@ class PublicController extends Controller
             ->get()
             ->sortBy(fn (Announcement $a) => $a->priorityRank(), SORT_REGULAR)
             ->map(fn (Announcement $a) => $a->makeHidden(['author', 'status']));
+    }
+
+    /**
+     * Se calcula en cada consulta (no sale de los bloques de inicio) para que
+     * fechas, montos y vacantes coincidan siempre con lo que aplica el sistema.
+     *
+     * @return array{cycle: ?array, career_groups: list<array>}
+     */
+    private function cycleData(): array
+    {
+        $semester = Semester::current();
+        $vacancies = $semester ? $semester->careers()->pluck('career_semester.vacancies', 'careers.id') : collect();
+        $careers = Career::active()->orderBy('name')->get(['id', 'code', 'name', 'group', 'description'])->groupBy('group');
+
+        return [
+            'cycle' => $semester ? [
+                ...$semester->only(['code', 'name']),
+                'enrollment_open' => $semester->isEnrollmentOpen(),
+                'enrollment_start' => $semester->enrollment_start?->toDateString(),
+                'enrollment_end' => $semester->enrollment_end?->toDateString(),
+                'classes_start' => $semester->classes_start?->toDateString(),
+                'classes_end' => $semester->classes_end?->toDateString(),
+                'plans' => collect($semester->payment_plans ?? [])
+                    ->map(fn (array $plan, string $key) => [
+                        'key' => $key,
+                        'label' => $plan['label'],
+                        'installments' => array_map('floatval', $plan['installments']),
+                        'total' => (float) array_sum($plan['installments']),
+                    ])
+                    ->values()
+                    ->all(),
+            ] : null,
+            'career_groups' => collect(Career::GROUPS)
+                ->map(fn (string $label, string $group) => [
+                    'group' => $group,
+                    'label' => $label,
+                    'careers' => ($careers[$group] ?? collect())
+                        ->map(fn (Career $c) => [
+                            ...$c->only(['code', 'name', 'description']),
+                            'vacancies' => isset($vacancies[$c->id]) ? (int) $vacancies[$c->id] : null,
+                        ])
+                        ->values()
+                        ->all(),
+                ])
+                ->filter(fn (array $g) => $g['careers'] !== [])
+                ->values()
+                ->all(),
+        ];
     }
 
     /** Lo que se muestra en listados (sin el cuerpo completo). */
