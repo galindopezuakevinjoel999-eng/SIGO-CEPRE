@@ -143,6 +143,19 @@ class ResearchIndicatorsTest extends TestCase
         $this->assertContains(['D1 · Atención administrativa de matrícula (h promedio)', 17.83], $sheets['Resumen']);
     }
 
+    public function test_como_documento_para_la_pantalla_y_en_pdf(): void
+    {
+        $this->actingAs($this->admin)->getJson('/api/admin/research-indicators?format=document')
+            ->assertOk()
+            ->assertJsonPath('summary.D1 · Atención administrativa de matrícula (h promedio)', 17.83)
+            ->assertJsonPath('tables.0.title', 'D1 Eficiencia temporal (h)')
+            ->assertJsonCount(6, 'tables');
+
+        $this->actingAs($this->admin)->get('/api/admin/research-indicators?format=pdf')
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+    }
+
     public function test_solo_el_administrador(): void
     {
         $this->actingAs($this->coordinator)

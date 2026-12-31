@@ -63,17 +63,23 @@ class ReportController extends Controller
         return $this->renderer->render($document, $data['format'] ?? 'json');
     }
 
-    /** GET /api/admin/research-indicators?format=json|xlsx (solo admin) */
+    /**
+     * GET /api/admin/research-indicators?format=json|document|pdf|xlsx (solo admin).
+     * json: los indicadores por dimensión; document: el mismo reporte que el
+     * PDF y el Excel (encabezado, resumen y tablas), para mostrarlo en pantalla.
+     */
     public function researchIndicators(Request $request, ResearchIndicators $indicators)
     {
         Gate::authorize('view-research-indicators');
 
-        $format = $request->validate(['format' => ['sometimes', Rule::in(['json', 'xlsx'])]])['format'] ?? 'json';
+        $format = $request->validate(['format' => ['sometimes', Rule::in(['json', 'document', 'pdf', 'xlsx'])]])['format'] ?? 'json';
         $filters = ReportFilters::fromRequest($request);
         $data = $indicators->build($filters);
 
-        return $format === 'xlsx'
-            ? $this->renderer->render($indicators->toDocument($filters, $data), 'xlsx')
-            : response()->json($data);
+        return match ($format) {
+            'json' => response()->json($data),
+            'document' => $this->renderer->render($indicators->toDocument($filters, $data), 'json'),
+            default => $this->renderer->render($indicators->toDocument($filters, $data), $format),
+        };
     }
 }

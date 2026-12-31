@@ -100,6 +100,12 @@ class DashboardTest extends TestCase
         $this->assertNull($data['last_exam']);
     }
 
+    public function test_filtros_invalidos_con_mensaje_en_espanol(): void
+    {
+        $this->actingAs($this->admin)->getJson('/api/admin/dashboard?semester_id=999&group=Z')
+            ->assertJsonValidationErrors(['semester_id' => 'El ciclo seleccionado no existe.', 'group' => 'El grupo debe ser A, B o C.']);
+    }
+
     public function test_solo_administracion_y_coordinacion(): void
     {
         $this->actingAs($this->coordinator)->getJson('/api/admin/dashboard')->assertOk();

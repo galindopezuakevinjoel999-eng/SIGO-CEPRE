@@ -392,3 +392,68 @@ export interface FinalResults {
     reason: string | null;
   }[];
 }
+
+// ---------- Dashboard y reportes (admin y coordinación) ----------
+
+export interface ReportFiltersInfo {
+  semester: SemesterInfo;
+  career: { id: number; code: string; name: string } | null;
+  group: string | null;
+  classroom: { id: number; number: string; name: string | null } | null;
+}
+
+interface CourseAverage {
+  dimension: string | null;
+  course: string;
+  course_code: string;
+  participants: number;
+  avg_correct: number;
+  avg_wrong: number;
+  avg_blank: number;
+  avg_score: number;
+}
+
+/** GET /api/admin/dashboard. */
+export interface Dashboard {
+  filters: ReportFiltersInfo;
+  enrollments: { total: number; pending: number; approved: number; rejected: number };
+  payments: {
+    validated: { count: number; amount: number };
+    pending: { count: number; amount: number };
+    rejected: { count: number; amount: number };
+    income: number;
+    payment_plans: unknown;
+    debtors: { count: number; total_debt: number } | null;
+  };
+  last_exam: {
+    exam: { id: number; name: string; exam_number: number; date: string };
+    participants: number;
+    average_score: number | null;
+    max_score: number | null;
+    min_score: number | null;
+    by_course: CourseAverage[];
+    by_group_and_course: CourseAverage[];
+  } | null;
+  attendance: {
+    records: number;
+    attended: number;
+    absent: number;
+    rate: number | null;
+    students_at_risk: number;
+    students_disabled: number;
+    thresholds: { at_risk_from_percent: number; disabled_from_percent: number };
+  };
+  enrollments_by_career: { career: CareerOption | null; total: number; approved: number }[];
+  enrollments_by_group: { group: string; label: string; total: number; approved: number }[];
+}
+
+/** GET /api/admin/reports/{type} (y research-indicators?format=document). */
+export interface ReportDocument {
+  title: string;
+  institution: string;
+  generated_at: string;
+  filters: Record<string, string>;
+  summary: Record<string, string | number | null>;
+  tables: { title: string; columns: Record<string, string>; rows: Record<string, string | number | null>[] }[];
+  notes: string[];
+}

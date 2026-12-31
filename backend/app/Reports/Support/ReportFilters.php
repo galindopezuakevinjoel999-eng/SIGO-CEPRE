@@ -31,6 +31,11 @@ final class ReportFilters
             'career_id' => ['sometimes', 'integer', 'exists:careers,id'],
             'group' => ['sometimes', Rule::in(array_keys(Career::GROUPS))],
             'classroom_id' => ['sometimes', 'integer', 'exists:classrooms,id'],
+        ], [
+            'semester_id.exists' => 'El ciclo seleccionado no existe.',
+            'career_id.exists' => 'La carrera seleccionada no existe.',
+            'group.in' => 'El grupo debe ser A, B o C.',
+            'classroom_id.exists' => 'El aula seleccionada no existe.',
         ]);
 
         $semester = isset($data['semester_id']) ? Semester::find($data['semester_id']) : Semester::current();
