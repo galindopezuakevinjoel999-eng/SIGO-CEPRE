@@ -16,7 +16,18 @@ class UserController extends Controller
             return response()->json(['message' => 'Forbidden'], 403);
         }
 
-        return response()->json(User::orderBy('created_at', 'desc')->paginate(20));
+        $query = User::query()
+            ->when($request->filled('role'), fn ($q) => $q->where('role', $request->input('role')))
+            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->input('status')))
+            ->when($request->filled('q'), function ($q) use ($request) {
+                $term = '%'.trim((string) $request->input('q')).'%';
+                $q->where(fn ($q) => $q->where('name', 'like', $term)->orWhere('email', 'like', $term)->orWhere('dni', 'like', $term));
+            });
+
+        // ?per_page (hasta 100) para listas de selección, p. ej. los docentes de un horario.
+        $perPage = min(max($request->integer('per_page', 20), 1), 100);
+
+        return response()->json($query->orderBy('name')->paginate($perPage));
     }
 
     public function store(Request $request)
@@ -66,14 +77,25 @@ class UserController extends Controller
             'dni' => ['nullable', 'string', Rule::unique('users', 'dni')->ignore($user->id)],
             'phone' => ['nullable', 'string'],
             'photo_url' => ['nullable', 'string'],
-            'status' => ['nullable', Rule::in(['active', 'inactive'])],
         ];
 
+        // Rol y estado (activo/inactivo) los cambia solo administración.
         if ($request->user()->isAdmin()) {
             $rules['role'] = ['nullable', Rule::in([User::ROLE_ADMIN, User::ROLE_ESTUDIANTE, User::ROLE_DOCENTE, User::ROLE_COORDINADOR])];
+            $rules['status'] = ['nullable', Rule::in(['active', 'inactive'])];
         }
 
         $data = $request->validate($rules);
+
+        // Evita que el administrador se quite el acceso a sí mismo.
+        if ($request->user()->is($user)) {
+            if (isset($data['status']) && $data['status'] !== 'active') {
+                return response()->json(['message' => 'No puedes desactivar tu propia cuenta.', 'errors' => ['status' => ['No puedes desactivar tu propia cuenta.']]], 422);
+            }
+            if (isset($data['role']) && $data['role'] !== $user->role) {
+                return response()->json(['message' => 'No puedes cambiar tu propio rol.', 'errors' => ['role' => ['No puedes cambiar tu propio rol.']]], 422);
+            }
+        }
 
         if (! empty($data['password'])) {
             $data['password'] = Hash::make($data['password']);
@@ -90,6 +112,11 @@ class UserController extends Controller
         }
 
         $user->update($data);
+
+        // Una cuenta desactivada pierde sus sesiones abiertas.
+        if ($user->wasChanged('status') && $user->status !== 'active') {
+            $user->tokens()->delete();
+        }
 
         return response()->json($user);
     }

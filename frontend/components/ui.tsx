@@ -78,11 +78,12 @@ export function Button({
   children,
   variant = 'primary',
   ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' }) {
-  const styles =
-    variant === 'primary'
-      ? 'bg-teal-700 text-white hover:bg-teal-800'
-      : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50';
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'danger' }) {
+  const styles = {
+    primary: 'bg-teal-700 text-white hover:bg-teal-800',
+    secondary: 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50',
+    danger: 'bg-red-700 text-white hover:bg-red-800',
+  }[variant];
   return (
     <button {...props} className={`rounded-md px-4 py-2 text-sm font-medium disabled:opacity-60 ${styles} ${props.className ?? ''}`}>
       {children}
@@ -137,3 +138,37 @@ export const EXAM_STATUS: Record<string, { label: string; tone: Tone }> = {
   draft: { label: 'Borrador', tone: 'warning' },
   published: { label: 'Publicado', tone: 'success' },
 };
+
+/** Resultado de un formulario: error (rojo) o confirmación (verde). */
+export function FormFeedback({ error, message }: { error?: string | null; message?: string | null }) {
+  if (error) {
+    return (
+      <p role="alert" className="text-sm text-red-700">
+        {error}
+      </p>
+    );
+  }
+  if (message) {
+    return (
+      <p role="status" className="text-sm text-emerald-800">
+        {message}
+      </p>
+    );
+  }
+  return null;
+}
+
+export const CONTENT_STATUS: Record<string, { label: string; tone: Tone }> = {
+  draft: { label: 'Borrador', tone: 'warning' },
+  published: { label: 'Publicado', tone: 'success' },
+};
+
+export const ROLE_LABEL: Record<string, string> = {
+  admin: 'Administración',
+  coordinador: 'Coordinación',
+  docente: 'Docente',
+  estudiante: 'Estudiante',
+};
+
+/** Clase de un enlace con aspecto de botón secundario. */
+export const linkButtonClass = 'inline-block rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50';

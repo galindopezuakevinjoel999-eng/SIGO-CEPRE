@@ -1,3 +1,4 @@
+import { revalidateTag } from 'next/cache';
 import type { NextRequest } from 'next/server';
 
 import { API_URL } from '@/lib/config';
@@ -32,6 +33,12 @@ async function forward(request: NextRequest, ctx: RouteContext<'/api/[...path]'>
     return Response.json({ message: 'No se pudo conectar con el servidor del sistema.' }, { status: 502 });
   }
 
+  // El sitio público guarda en caché sus consultas (lib/public-api.ts, tag "public").
+  // Si administración cambia contenido, ciclos o carreras, se descarta esa caché.
+  if (hasBody && upstream.ok && affectsPublicSite(path)) {
+    revalidateTag('public', { expire: 0 });
+  }
+
   const responseHeaders = new Headers();
   for (const name of ['content-type', 'content-disposition', 'content-length', 'retry-after']) {
     const value = upstream.headers.get(name);
@@ -39,6 +46,10 @@ async function forward(request: NextRequest, ctx: RouteContext<'/api/[...path]'>
   }
 
   return new Response(upstream.body, { status: upstream.status, headers: responseHeaders });
+}
+
+function affectsPublicSite(path: string[]): boolean {
+  return (path[0] === 'admin' && path[1] === 'content') || path[0] === 'semesters' || path[0] === 'careers';
 }
 
 export { forward as GET, forward as POST, forward as PUT, forward as PATCH, forward as DELETE };

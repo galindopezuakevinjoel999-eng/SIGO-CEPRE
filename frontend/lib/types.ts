@@ -457,3 +457,106 @@ export interface ReportDocument {
   tables: { title: string; columns: Record<string, string>; rows: Record<string, string | number | null>[] }[];
   notes: string[];
 }
+
+// ---------- Ciclos, horarios, usuarios y materiales (administración) ----------
+
+export type SemesterType = 'intensivo' | 'ordinario_i' | 'ordinario_ii';
+
+/** Una modalidad de pago: cuotas que pueden ser desiguales. */
+export interface PaymentPlan {
+  label: string;
+  installments: number[];
+}
+
+/** GET /api/semesters (cada fila). */
+export interface Semester extends SemesterInfo {
+  type: SemesterType;
+  year: number;
+  cycle: number;
+  enrollment_start: string | null;
+  enrollment_end: string | null;
+  classes_start: string | null;
+  classes_end: string | null;
+  min_admission_score: number | null;
+  payment_plans: Record<string, PaymentPlan> | null;
+  is_active: boolean;
+}
+
+/** GET /api/semesters/{id}: con las vacantes de cada carrera activa. */
+export interface SemesterDetail extends Semester {
+  careers: (CareerOption & { vacancies: number | null })[];
+}
+
+export interface Course {
+  id: number;
+  code: string;
+  name: string;
+  career_id: number | null;
+  semester_id: number | null;
+}
+
+/** Un horario de GET /api/schedules. */
+export interface Schedule extends ScheduleInfo {
+  semester_id: number | null;
+  course_id: number | null;
+  teacher_id: number | null;
+  career_id: number | null;
+  classroom_id: number | null;
+  career: (CareerOption & { group: string }) | null;
+  classroom: { id: number; number: string; name: string | null } | null;
+  semester: SemesterInfo | null;
+}
+
+/** Un usuario de GET /api/users. */
+export interface UserRow extends User {
+  created_at: string | null;
+}
+
+export interface Material {
+  id: number;
+  title: string;
+  description: string | null;
+  file_name: string;
+  file_size: number | null;
+  type: string | null;
+  status: 'draft' | 'published';
+  course_id: number | null;
+  uploaded_by: number | null;
+  created_at: string;
+  course: { id: number; code: string; name: string } | null;
+  uploader: { id: number; name: string } | null;
+}
+
+// ---------- Contenido público (panel) ----------
+
+export type ContentStatus = 'draft' | 'published';
+
+export interface AdminNews {
+  id: string;
+  title: string;
+  slug: string;
+  summary: string | null;
+  content: string;
+  tags: string[] | null;
+  status: ContentStatus;
+  published_at: string | null;
+  cover_image_url: string | null;
+  created_at: string | null;
+}
+
+export interface AdminAnnouncement extends Omit<Announcement, 'attachments'> {
+  status: ContentStatus;
+  attachments: { name: string; url: string }[] | null;
+  created_at: string | null;
+}
+
+export interface AdminFaq extends Faq {
+  id: string;
+  keywords: string[] | null;
+  order: number | null;
+  active: boolean;
+}
+
+export interface AdminHomeBlock extends HomeBlock {
+  active: boolean;
+}

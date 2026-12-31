@@ -26,13 +26,13 @@ class HomeBlockController extends Controller
 
     public function store(HomeBlockRequest $request)
     {
-        return response()->json(HomeBlock::create($request->validated()), 201);
+        return response()->json(HomeBlock::create($request->blockData()), 201);
     }
 
     public function update(HomeBlockRequest $request, string $id)
     {
         $block = HomeBlock::findOrFail($id);
-        $block->update($request->validated());
+        $block->update($request->blockData());
 
         return response()->json($block);
     }

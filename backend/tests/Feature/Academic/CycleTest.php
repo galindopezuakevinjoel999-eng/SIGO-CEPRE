@@ -153,6 +153,21 @@ class CycleTest extends TestCase
         $this->assertSame(['PSI' => 4, 'SIS' => 3], $cycle->careers()->orderBy('code')->get()->mapWithKeys(fn ($c) => [$c->code => $c->pivot->vacancies])->all());
     }
 
+    public function test_el_detalle_del_ciclo_trae_las_vacantes_de_cada_carrera_activa(): void
+    {
+        $cycle = Semester::factory()->create();
+        $sis = Career::factory()->create(['code' => 'SIS', 'group' => 'A']);
+        Career::factory()->create(['code' => 'PSI', 'group' => 'B']);
+        Career::factory()->create(['code' => 'OLD', 'status' => 'inactive']);
+        $cycle->careers()->attach($sis->id, ['vacancies' => 5]);
+
+        $careers = collect($this->actingAs($this->admin)->getJson("/api/semesters/{$cycle->id}")->assertOk()
+            ->assertJsonPath('id', $cycle->id)
+            ->json('careers'))->pluck('vacancies', 'code')->all();
+
+        $this->assertSame(['SIS' => 5, 'PSI' => null], $careers); // sin vacantes aún: null; la inactiva no aparece
+    }
+
     public function test_vacantes_invalidas_y_permisos(): void
     {
         $cycle = Semester::factory()->create();

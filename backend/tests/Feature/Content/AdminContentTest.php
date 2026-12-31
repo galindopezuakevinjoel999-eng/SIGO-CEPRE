@@ -269,6 +269,14 @@ class AdminContentTest extends TestCase
         $this->actingAs($this->admin)->putJson("/api/admin/content/home-blocks/{$id}", ['data' => ['title' => 'Ciclo 2027-I']])
             ->assertOk()->assertJsonPath('data.title', 'Ciclo 2027-I');
 
+        // El botón solo enlaza a páginas del sitio o a webs http(s).
+        foreach (['javascript:alert(1)', '//otro-sitio.com', '/\\otro-sitio.com', 'data:text/html,x'] as $href) {
+            $this->actingAs($this->admin)->putJson("/api/admin/content/home-blocks/{$id}", ['data' => ['cta' => ['label' => 'X', 'href' => $href]]])
+                ->assertUnprocessable()->assertJsonValidationErrors('data.cta.href');
+        }
+        $this->actingAs($this->admin)->putJson("/api/admin/content/home-blocks/{$id}", ['data' => ['cta' => ['label' => 'Web', 'href' => 'https://www.unajma.edu.pe']]])->assertOk();
+        $this->actingAs($this->admin)->putJson("/api/admin/content/home-blocks/{$id}", ['data' => ['title' => 'Sin botón', 'cta' => null]])->assertOk();
+
         $this->actingAs($this->admin)->postJson('/api/admin/content/home-blocks', ['type' => 'popup', 'data' => []])
             ->assertUnprocessable()->assertJsonValidationErrors('type');
 

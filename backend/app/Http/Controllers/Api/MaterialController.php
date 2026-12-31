@@ -23,10 +23,19 @@ class MaterialController extends Controller
     {
         Gate::authorize('viewAny', Material::class);
 
-        $query = Material::query()->with('course:id,code,name')->latest();
+        $query = Material::query()->with(['course:id,code,name', 'uploader:id,name'])->latest();
 
         if (Gate::denies('viewDrafts', Material::class)) {
             $query->where('status', 'published');
+        }
+
+        // ?mine=1: solo los que subió quien consulta (la lista del docente).
+        if ($request->boolean('mine')) {
+            $query->where('uploaded_by', $request->user()->id);
+        }
+
+        if ($request->filled('status') && Gate::allows('viewDrafts', Material::class)) {
+            $query->where('status', $request->input('status'));
         }
 
         if ($request->filled('course_id')) {

@@ -4,13 +4,16 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Schedule;
+use App\Http\Requests\ScheduleRequest;
 use Illuminate\Http\Request;
 
 class ScheduleController extends Controller
 {
+    private const RELATIONS = ['course:id,code,name', 'teacher:id,name', 'career:id,code,name,group', 'classroom:id,number,name', 'semester:id,code,name'];
+
     public function index(Request $request)
     {
-        $query = Schedule::with(['course', 'teacher:id,name', 'career', 'classroom', 'semester']);
+        $query = Schedule::with(self::RELATIONS);
 
         // El docente solo ve sus propias clases.
         if ($request->user()->isDocente()) {
@@ -26,57 +29,34 @@ class ScheduleController extends Controller
         return response()->json($query->orderBy('start_time')->paginate(20));
     }
 
-    public function store(Request $request)
+    public function store(ScheduleRequest $request)
     {
-        if (! $request->user()->isAdmin()) {
-            return response()->json(['message' => 'Forbidden'], 403);
-        }
+        $schedule = Schedule::create($request->scheduleData());
 
-        $data = $request->validate([
-            'course_id' => ['nullable', 'exists:courses,id'],
-            'teacher_id' => ['nullable', 'exists:users,id'],
-            'career_id' => ['nullable', 'exists:careers,id'],
-            'classroom_id' => ['nullable', 'exists:classrooms,id'],
-            'semester_id' => ['nullable', 'exists:semesters,id'],
-            'days' => ['nullable', 'array'],
-            'start_time' => ['nullable', 'date_format:H:i'],
-            'end_time' => ['nullable', 'date_format:H:i', 'after:start_time'],
-        ]);
-
-        return response()->json(Schedule::create($data)->load(['course', 'career', 'classroom', 'semester']), 201);
+        return response()->json($schedule->load(self::RELATIONS), 201);
     }
 
     public function show(Schedule $schedule)
     {
-        return response()->json($schedule->load(['course', 'teacher:id,name', 'career', 'classroom', 'semester']));
+        return response()->json($schedule->load(self::RELATIONS));
     }
 
-    public function update(Request $request, Schedule $schedule)
+    public function update(ScheduleRequest $request, Schedule $schedule)
     {
-        if (! $request->user()->isAdmin()) {
-            return response()->json(['message' => 'Forbidden'], 403);
-        }
+        $schedule->update($request->scheduleData());
 
-        $data = $request->validate([
-            'course_id' => ['nullable', 'exists:courses,id'],
-            'teacher_id' => ['nullable', 'exists:users,id'],
-            'career_id' => ['nullable', 'exists:careers,id'],
-            'classroom_id' => ['nullable', 'exists:classrooms,id'],
-            'semester_id' => ['nullable', 'exists:semesters,id'],
-            'days' => ['nullable', 'array'],
-            'start_time' => ['nullable', 'date_format:H:i'],
-            'end_time' => ['nullable', 'date_format:H:i', 'after:start_time'],
-        ]);
-
-        $schedule->update($data);
-
-        return response()->json($schedule);
+        return response()->json($schedule->load(self::RELATIONS));
     }
 
     public function destroy(Request $request, Schedule $schedule)
     {
         if (! $request->user()->isAdmin()) {
             return response()->json(['message' => 'Forbidden'], 403);
+        }
+
+        // Las faltas registradas cuentan para el estado del estudiante: no se pierden.
+        if ($schedule->attendances()->exists()) {
+            return response()->json(['message' => 'Esta clase ya tiene asistencia registrada: no se puede eliminar. Puedes cambiar su docente, aula u horario.'], 422);
         }
 
         $schedule->delete();

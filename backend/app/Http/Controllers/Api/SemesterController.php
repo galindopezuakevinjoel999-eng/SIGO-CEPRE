@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\SemesterRequest;
+use App\Models\Career;
 use App\Models\Semester;
 use Illuminate\Http\Request;
 
@@ -39,9 +40,17 @@ class SemesterController extends Controller
         return response()->json($semester, 201);
     }
 
+    /** El ciclo con las vacantes de cada carrera activa (null si aún no se definieron). */
     public function show(Semester $semester)
     {
-        return response()->json($semester);
+        $vacancies = $semester->careers()->pluck('career_semester.vacancies', 'careers.id');
+
+        return response()->json([
+            ...$semester->toArray(),
+            'careers' => Career::active()->orderBy('group')->orderBy('name')->get(['id', 'code', 'name', 'group'])
+                ->map(fn (Career $career) => [...$career->only(['id', 'code', 'name', 'group']), 'vacancies' => $vacancies[$career->id] ?? null])
+                ->values(),
+        ]);
     }
 
     public function update(SemesterRequest $request, Semester $semester)

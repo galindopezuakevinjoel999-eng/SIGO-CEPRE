@@ -6,6 +6,11 @@ import { Card } from '@/components/ui';
 import { publicFetch } from '@/lib/public-api';
 import type { HomeBlock, PublicHome } from '@/lib/types';
 
+/** Solo enlaces a páginas del sitio o webs http(s) (la API ya lo valida; doble resguardo). */
+function safeHref(href: string | undefined): string | null {
+  return href && /^(\/(?![/\\])|https?:\/\/)/i.test(href) ? href : null;
+}
+
 /**
  * Portada. Los textos del banner y del llamado final salen de los bloques que
  * edita el administrador (MongoDB); fechas, montos y vacantes salen siempre
@@ -16,6 +21,8 @@ export default async function HomePage() {
   const block = (type: HomeBlock['type']) => home.blocks.find((b) => b.type === type);
   const banner = block('banner')?.data;
   const cta = block('cta')?.data;
+  const bannerHref = safeHref(banner?.cta?.href);
+  const ctaHref = safeHref(cta?.cta?.href);
   const showDates = Boolean(block('fechas')) && home.cycle;
   const showCareers = Boolean(block('carreras')) && home.career_groups.length > 0;
   const { cycle } = home;
@@ -33,8 +40,8 @@ export default async function HomePage() {
           {banner?.subtitle && <p className="mt-3 max-w-2xl text-lg text-teal-50">{banner.subtitle}</p>}
           {banner?.text && <p className="mt-4 max-w-2xl text-teal-100">{banner.text}</p>}
           <div className="mt-8 flex flex-wrap gap-3">
-            <Link href={banner?.cta?.href ?? '/login'} className="rounded-md bg-white px-5 py-2.5 text-sm font-medium text-teal-900 hover:bg-teal-50">
-              {banner?.cta?.label ?? 'Inscríbete'}
+            <Link href={bannerHref ?? '/login'} className="rounded-md bg-white px-5 py-2.5 text-sm font-medium text-teal-900 hover:bg-teal-50">
+              {(bannerHref && banner?.cta?.label) || 'Inscríbete'}
             </Link>
             <Link href="/carreras" className="rounded-md border border-teal-300 px-5 py-2.5 text-sm font-medium text-white hover:bg-teal-700">
               Ver carreras
@@ -122,8 +129,8 @@ export default async function HomePage() {
             {cta.title && <h2 className="text-lg font-semibold text-slate-900">{cta.title}</h2>}
             {cta.text && <p className="mt-1 text-slate-600">{cta.text}</p>}
           </div>
-          {cta.cta && (
-            <Link href={cta.cta.href} className="mt-4 inline-block shrink-0 rounded-md bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800 md:mt-0">
+          {cta.cta && ctaHref && (
+            <Link href={ctaHref} className="mt-4 inline-block shrink-0 rounded-md bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800 md:mt-0">
               {cta.cta.label}
             </Link>
           )}

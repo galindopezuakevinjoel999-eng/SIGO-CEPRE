@@ -267,6 +267,21 @@ class MaterialFilesTest extends TestCase
         }
     }
 
+    public function test_el_docente_filtra_sus_materiales_y_no_ve_rutas_del_disco(): void
+    {
+        $this->upload($this->fakePdf('mio.pdf'))->assertCreated()->assertJsonMissingPath('file_path');
+        $this->upload($this->fakePdf('ajeno.pdf'), User::factory()->teacher()->create())->assertCreated();
+
+        $this->actingAs($this->teacher)->getJson('/api/materials?mine=1')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.file_name', 'mio.pdf')
+            ->assertJsonPath('data.0.uploader.name', $this->teacher->name)
+            ->assertJsonMissingPath('data.0.file_path');
+        $this->actingAs($this->teacher)->getJson('/api/materials')->assertJsonCount(2, 'data');
+        $this->actingAs(User::factory()->admin()->create())->getJson('/api/materials?status=published')->assertJsonCount(0, 'data');
+    }
+
     public function test_el_listado_exige_matricula_al_estudiante(): void
     {
         $this->publishedMaterial();

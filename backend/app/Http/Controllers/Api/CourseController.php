@@ -21,7 +21,10 @@ class CourseController extends Controller
             $query->where('semester_id', $request->integer('semester_id'));
         }
 
-        return response()->json($query->paginate(20));
+        // ?per_page (hasta 100) para listas de selección.
+        $perPage = min(max($request->integer('per_page', 20), 1), 100);
+
+        return response()->json($query->orderBy('name')->paginate($perPage));
     }
 
     public function store(Request $request)

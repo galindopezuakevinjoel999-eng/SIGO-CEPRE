@@ -22,6 +22,9 @@ class Material extends Model
         'status',
     ];
 
+    /** La ruta en el disco privado no sale en la API: se descarga con /materials/{id}/download. */
+    protected $hidden = ['file_path'];
+
     protected $casts = [
         'file_size' => 'integer',
     ];

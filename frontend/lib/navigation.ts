@@ -3,7 +3,7 @@ import type { Role } from './types';
 export interface NavItem {
   label: string;
   href: string;
-  /** false: la sección se construye en un paso posterior de la fase 3. */
+  /** false: la sección aún no está disponible (se muestra como "Próximamente"). */
   ready: boolean;
 }
 
@@ -19,12 +19,13 @@ export const NAVIGATION: Record<Role, NavItem[]> = {
     { label: 'Mis pagos', href: '/panel/pagos', ready: true },
     { label: 'Mi asistencia', href: '/panel/asistencia', ready: true },
     { label: 'Mis resultados', href: '/panel/resultados', ready: true },
+    { label: 'Materiales', href: '/panel/materiales', ready: true },
   ],
   docente: [
     { label: 'Inicio', href: '/panel', ready: true },
-    { label: 'Mis horarios', href: '/panel/horarios', ready: false },
+    { label: 'Mis horarios', href: '/panel/horarios', ready: true },
     { label: 'Pasar lista', href: '/panel/asistencia', ready: true },
-    { label: 'Materiales', href: '/panel/materiales', ready: false },
+    { label: 'Materiales', href: '/panel/materiales', ready: true },
   ],
   coordinador: [
     { label: 'Inicio', href: '/panel', ready: true },
@@ -32,6 +33,7 @@ export const NAVIGATION: Record<Role, NavItem[]> = {
     { label: 'Pagos', href: '/panel/pagos', ready: true },
     { label: 'Asistencia', href: '/panel/asistencia', ready: true },
     { label: 'Exámenes', href: '/panel/examenes', ready: true },
+    { label: 'Materiales', href: '/panel/materiales', ready: true },
     { label: 'Reportes', href: '/panel/reportes', ready: true },
   ],
   admin: [
@@ -39,11 +41,12 @@ export const NAVIGATION: Record<Role, NavItem[]> = {
     { label: 'Inscripciones', href: '/panel/inscripciones', ready: true },
     { label: 'Pagos', href: '/panel/pagos', ready: true },
     { label: 'Asistencia', href: '/panel/asistencia', ready: true },
-    { label: 'Ciclos y vacantes', href: '/panel/ciclos', ready: false },
-    { label: 'Horarios', href: '/panel/horarios', ready: false },
+    { label: 'Ciclos y vacantes', href: '/panel/ciclos', ready: true },
+    { label: 'Horarios', href: '/panel/horarios', ready: true },
     { label: 'Exámenes', href: '/panel/examenes', ready: true },
+    { label: 'Materiales', href: '/panel/materiales', ready: true },
     { label: 'Reportes', href: '/panel/reportes', ready: true },
-    { label: 'Contenido público', href: '/panel/contenido', ready: false },
-    { label: 'Usuarios', href: '/panel/usuarios', ready: false },
+    { label: 'Contenido público', href: '/panel/contenido', ready: true },
+    { label: 'Usuarios', href: '/panel/usuarios', ready: true },
   ],
 };
