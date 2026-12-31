@@ -42,6 +42,9 @@ class Payment extends Model
         'rejection_reason',
     ];
 
+    /** La ruta en disco no sale en la API: el comprobante se descarga por /payments/{id}/receipt. */
+    protected $hidden = ['receipt_path'];
+
     protected $casts = [
         // Número en la API con cualquier motor: MySQL devuelve los decimal como texto ("150.00").
         'amount' => 'float',

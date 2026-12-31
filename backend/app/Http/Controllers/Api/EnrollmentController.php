@@ -13,11 +13,13 @@ use App\Models\Semester;
 use App\Services\AuditLogger;
 use App\Services\EnrollmentCodeService;
 use App\Services\PrivateFiles;
+use App\Support\EnrollmentPresenter;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 /**
  * Matrículas. Los permisos están en App\Policies\EnrollmentPolicy y la
@@ -29,16 +31,61 @@ class EnrollmentController extends Controller
 
     /**
      * Listar matrículas: admin/coordinador ven todas; el resto, solo las suyas.
+     *
+     * Filtros: semester_id, status, career_id, submitted=1 (solo las enviadas
+     * por el estudiante) y q (nombre, DNI o correo del estudiante, o código de
+     * matrícula). Las pendientes se listan de la más antigua a la más reciente
+     * (orden de atención); el resto, las más recientes primero.
      */
     public function index(Request $request)
     {
-        $query = Enrollment::with(['career', 'classroom', 'semester', 'student']);
+        $filters = $request->validate([
+            'semester_id' => ['sometimes', 'integer'],
+            'status' => ['sometimes', Rule::in(['pending', 'approved', 'rejected'])],
+            'career_id' => ['sometimes', 'integer'],
+            'submitted' => ['sometimes', 'boolean'],
+            'q' => ['sometimes', 'nullable', 'string', 'max:100'],
+        ]);
+
+        $query = Enrollment::with(['career:id,code,name,group', 'classroom:id,number', 'semester:id,code,name', 'student:id,name,email,dni'])
+            ->withCount(['payments as validated_payments_count' => fn ($q) => $q->where('status', 'validated')])
+            ->withCount(['payments as pending_payments_count' => fn ($q) => $q->where('status', 'pending')]);
 
         if (Gate::denies('viewAll', Enrollment::class)) {
             $query->where('student_id', $request->user()->id);
         }
 
-        return response()->json($query->orderBy('created_at', 'desc')->paginate(20));
+        $search = trim((string) ($filters['q'] ?? ''));
+
+        $query
+            ->when(isset($filters['semester_id']), fn ($q) => $q->where('semester_id', $filters['semester_id']))
+            ->when(isset($filters['status']), fn ($q) => $q->where('status', $filters['status']))
+            ->when(isset($filters['career_id']), fn ($q) => $q->where('career_id', $filters['career_id']))
+            ->when($request->boolean('submitted'), fn ($q) => $q->whereNotNull('submitted_at'))
+            ->when($search !== '', fn ($q) => $q->where(fn ($w) => $w
+                ->where('enrollment_code', 'like', "%{$search}%")
+                ->orWhereHas('student', fn ($s) => $s
+                    ->where('name', 'like', "%{$search}%")
+                    ->orWhere('dni', 'like', "%{$search}%")
+                    ->orWhere('email', 'like', "%{$search}%"))));
+
+        ($filters['status'] ?? null) === 'pending'
+            ? $query->orderBy('submitted_at')->orderBy('id')
+            : $query->orderByDesc('created_at')->orderByDesc('id');
+
+        $page = $query->paginate(20)->withQueryString();
+
+        $page->getCollection()->transform(fn (Enrollment $e) => [
+            ...$e->only(['id', 'status', 'enrollment_code', 'group', 'certificate_status', 'payment_modality', 'current_step', 'validated_payments_count', 'pending_payments_count']),
+            'submitted_at' => $e->submitted_at?->toIso8601String(),
+            'created_at' => $e->created_at?->toIso8601String(),
+            'student' => $e->student?->only(['id', 'name', 'email', 'dni']),
+            'career' => $e->career?->only(['id', 'code', 'name', 'group']),
+            'classroom' => $e->classroom?->only(['id', 'number']),
+            'semester' => $e->semester?->only(['id', 'code', 'name']),
+        ]);
+
+        return response()->json($page);
     }
 
     /**
@@ -82,7 +129,7 @@ class EnrollmentController extends Controller
     {
         Gate::authorize('view', $enrollment);
 
-        return response()->json($enrollment->load(['career', 'classroom', 'semester', 'student']));
+        return response()->json($this->detail($enrollment));
     }
 
     /**
@@ -277,6 +324,25 @@ class EnrollmentController extends Controller
             ], 422);
         }
 
-        return response()->json($enrollment->load(['career', 'classroom', 'semester', 'student']));
+        return response()->json($this->detail($enrollment));
+    }
+
+    /**
+     * Detalle para revisar: la matrícula (sin rutas en disco), el estudiante,
+     * el ciclo, sus pagos y si ya cumple el requisito para aprobarla.
+     */
+    private function detail(Enrollment $enrollment): array
+    {
+        $enrollment->load(['career', 'classroom', 'semester', 'student']);
+        $presenter = app(EnrollmentPresenter::class);
+
+        return [
+            ...$presenter->enrollment($enrollment),
+            'certificate_delivered_at' => $enrollment->certificate_delivered_at?->toIso8601String(),
+            'student' => $enrollment->student?->only(['id', 'name', 'email', 'dni', 'phone', 'student_status']),
+            'semester' => $enrollment->semester?->only(['id', 'code', 'name']),
+            'payments' => $presenter->payments($enrollment),
+            'can_approve' => $enrollment->hasValidatedPayment(),
+        ];
     }
 }

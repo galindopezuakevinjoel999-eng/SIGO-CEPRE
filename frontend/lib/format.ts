@@ -25,3 +25,23 @@ export function formatLongDate(value: string | null | undefined): string {
   const date = new Date(onlyDate ? `${value}T12:00:00` : value);
   return date.toLocaleDateString('es-PE', { timeZone: onlyDate ? undefined : 'America/Lima', day: 'numeric', month: 'long', year: 'numeric' });
 }
+
+/** Hoy en Lima, "2026-09-09". */
+export const todayInLima = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
+
+/** "2026-09-09" ± días (sin pasar por zonas horarias). */
+export function shiftDate(value: string, days: number): string {
+  const [y, m, d] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d + days));
+  return date.toISOString().slice(0, 10);
+}
+
+/** "2026-09-09" → "miércoles 9 de septiembre". */
+export function formatWeekday(value: string): string {
+  return new Date(`${value}T12:00:00`).toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long' });
+}
+
+/** Fecha válida "YYYY-MM-DD" o null. */
+export function isoDateOrNull(value: string | undefined): string | null {
+  return value && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) ? value : null;
+}

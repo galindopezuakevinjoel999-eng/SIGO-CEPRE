@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 /** Piezas visuales comunes del panel (sin estado: sirven en servidor y cliente). */
@@ -100,3 +101,34 @@ export const PAYMENT_STATUS: Record<string, { label: string; tone: Tone }> = {
   validated: { label: 'Validado', tone: 'success' },
   rejected: { label: 'Rechazado', tone: 'danger' },
 };
+
+export const STUDENT_STATUS: Record<string, { label: string; tone: Tone }> = {
+  activo: { label: 'Activo', tone: 'success' },
+  en_riesgo: { label: 'En riesgo', tone: 'warning' },
+  inhabilitado: { label: 'Inhabilitado', tone: 'danger' },
+};
+
+export const CERTIFICATE_STATUS: Record<string, { label: string; tone: Tone }> = {
+  pending: { label: 'Certificado pendiente', tone: 'warning' },
+  uploaded: { label: 'Certificado subido', tone: 'info' },
+  delivered: { label: 'Certificado entregado', tone: 'success' },
+};
+
+/** Pestañas que son enlaces (filtros por URL, sin JavaScript). */
+export function Tabs({ items }: { items: { href: string; label: string; active: boolean; count?: number }[] }) {
+  return (
+    <nav className="mb-4 flex flex-wrap gap-2">
+      {items.map((item) => (
+        <Link
+          key={item.href}
+          href={item.href}
+          aria-current={item.active ? 'page' : undefined}
+          className={`rounded-full border px-3 py-1 text-sm ${item.active ? 'border-teal-700 bg-teal-700 text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'}`}
+        >
+          {item.label}
+          {item.count !== undefined && <span className="ml-1 tabular-nums opacity-80">({item.count})</span>}
+        </Link>
+      ))}
+    </nav>
+  );
+}

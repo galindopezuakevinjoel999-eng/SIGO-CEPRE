@@ -5,7 +5,7 @@ import { AttendanceCard } from '@/components/AttendanceCard';
 import { Alert, Badge, Card, ENROLLMENT_STATUS } from '@/components/ui';
 import { apiFetch, requireUser } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
-import type { AttendanceStanding, Portal, User } from '@/lib/types';
+import type { AttendanceSessions, AttendanceStanding, Paginated, Portal, SemesterInfo, User } from '@/lib/types';
 import { ROLE_LABELS } from '@/lib/types';
 
 export const metadata: Metadata = { title: 'Inicio' };
@@ -79,6 +79,36 @@ async function StudentSummary({ user }: { user: User }) {
   );
 }
 
+/** Pendientes del día para el personal. Si una consulta falla, esa tarjeta no se muestra. */
+async function StaffSummary({ user }: { user: User }) {
+  const reviews = user.role === 'admin' || user.role === 'coordinador';
+  const semester = reviews ? await apiFetch<SemesterInfo>('/semesters/current').catch(() => null) : null;
+  const cycle = semester ? `&semester_id=${semester.id}` : '';
+
+  const [enrollments, payments, today] = await Promise.all([
+    reviews ? apiFetch<Paginated<unknown>>(`/enrollments?status=pending&submitted=1${cycle}`).catch(() => null) : null,
+    reviews ? apiFetch<Paginated<unknown>>(`/payments?status=pending${cycle}`).catch(() => null) : null,
+    apiFetch<AttendanceSessions>('/attendance/sessions').catch(() => null),
+  ]);
+  const pendingClasses = today?.sessions.filter((s) => s.can_edit && !s.problem && s.recorded < s.students).length ?? 0;
+
+  const tile = (href: string, label: string, value: number, hint: string) => (
+    <Link href={href} className="block rounded-lg border border-slate-200 bg-white p-4 hover:border-teal-700">
+      <p className="text-xs uppercase tracking-wide text-slate-500">{label}</p>
+      <p className="mt-1 text-2xl font-semibold tabular-nums text-slate-900">{value}</p>
+      <p className="text-xs text-slate-500">{hint}</p>
+    </Link>
+  );
+
+  return (
+    <div className="grid gap-4 sm:grid-cols-3">
+      {enrollments && tile('/panel/inscripciones', 'Inscripciones por revisar', enrollments.total, semester?.name ?? 'Todos los ciclos')}
+      {payments && tile('/panel/pagos', 'Pagos por validar', payments.total, 'Del más antiguo al más reciente')}
+      {today && user.role !== 'coordinador' && tile('/panel/asistencia', 'Clases de hoy sin lista', pendingClasses, `${today.sessions.length} clase${today.sessions.length === 1 ? '' : 's'} hoy`)}
+    </div>
+  );
+}
+
 export default async function PanelHome() {
   const user = await requireUser();
 
@@ -92,7 +122,7 @@ export default async function PanelHome() {
       {user.role === 'estudiante' ? (
         <StudentSummary user={user} />
       ) : (
-        <p className="text-sm text-slate-600">Las secciones del menú se irán habilitando en los próximos pasos.</p>
+        <StaffSummary user={user} />
       )}
     </div>
   );

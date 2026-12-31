@@ -18,6 +18,7 @@ use App\Http\Controllers\Api\ExamController;
 use App\Http\Controllers\Api\ExamResultController;
 use App\Http\Controllers\Api\FinalResultController;
 use App\Http\Controllers\Api\AttendanceController;
+use App\Http\Controllers\Api\AttendanceSheetController;
 use App\Http\Controllers\Api\CarnetController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\PublicController;
@@ -100,6 +101,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('/exams/{exam}/publish', [ExamController::class, 'publish'])->name('exams.publish');
     // Nota final del ciclo e ingreso por carrera.
     Route::get('/semesters/{semester}/final-results', [FinalResultController::class, 'show'])->name('semesters.final-results');
+    // Pasar lista por clase (horario + fecha). Antes del apiResource: "sessions" y "sheet" no son ids.
+    Route::get('/attendance/sessions', [AttendanceSheetController::class, 'sessions'])->name('attendance.sessions');
+    Route::get('/attendance/sheet', [AttendanceSheetController::class, 'show'])->name('attendance.sheet');
+    Route::put('/attendance/sheet', [AttendanceSheetController::class, 'update'])->name('attendance.sheet.update');
     Route::apiResource('attendance', AttendanceController::class);
     // Panel de contenido público (MongoDB). Permisos: ContentPolicy (solo admin).
     // Con archivos (portada, adjuntos), editar se envía como POST con _method=PUT.

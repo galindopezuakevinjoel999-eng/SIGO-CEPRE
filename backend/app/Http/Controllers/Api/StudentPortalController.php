@@ -5,9 +5,8 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Career;
 use App\Models\Enrollment;
-use App\Models\Payment;
 use App\Models\Semester;
-use App\Services\PaymentService;
+use App\Support\EnrollmentPresenter;
 use Illuminate\Http\Request;
 
 /**
@@ -20,7 +19,7 @@ use Illuminate\Http\Request;
  */
 class StudentPortalController extends Controller
 {
-    public function __construct(private PaymentService $payments) {}
+    public function __construct(private EnrollmentPresenter $presenter) {}
 
     public function enrollment(Request $request)
     {
@@ -41,8 +40,8 @@ class StudentPortalController extends Controller
             'document_types' => collect(Enrollment::DOCUMENT_TYPES)
                 ->map(fn ($spec, $type) => ['type' => $type, ...$spec])
                 ->values(),
-            'enrollment' => $enrollment ? $this->enrollmentData($enrollment) : null,
-            'payments' => $enrollment ? $this->paymentData($enrollment) : null,
+            'enrollment' => $enrollment ? $this->presenter->enrollment($enrollment) : null,
+            'payments' => $enrollment ? $this->presenter->payments($enrollment) : null,
         ]);
     }
 
@@ -74,45 +73,5 @@ class StudentPortalController extends Controller
         return Career::where('status', 'active')->orderBy('group')->orderBy('name')->get()
             ->map(fn (Career $c) => [...$c->only(['id', 'code', 'name', 'group']), 'vacancies' => null])
             ->all();
-    }
-
-    private function enrollmentData(Enrollment $enrollment): array
-    {
-        return [
-            ...$enrollment->only([
-                'id', 'status', 'current_step', 'enrollment_code', 'group', 'rejection_reason',
-                'certificate_status', 'payment_modality',
-            ]),
-            'submitted_at' => $enrollment->submitted_at?->toIso8601String(),
-            'approved_at' => $enrollment->approved_at?->toIso8601String(),
-            'career' => $enrollment->career?->only(['id', 'code', 'name', 'group']),
-            'classroom' => $enrollment->classroom?->only(['id', 'number']),
-            // Sin la ruta en disco: se descargan por /enrollments/{id}/documents/{id}.
-            'documents' => collect($enrollment->documents ?? [])
-                ->map(fn ($d) => ['id' => $d['id'] ?? null, 'type' => $d['type'] ?? null, 'name' => $d['name'] ?? null])
-                ->values(),
-        ];
-    }
-
-    private function paymentData(Enrollment $enrollment): array
-    {
-        $plans = $this->payments->plansFor($enrollment->semester);
-        $plan = $this->payments->planFor($enrollment);
-        $items = $enrollment->payments()->orderBy('installment_number')->orderBy('id')->get();
-
-        return [
-            'plans' => collect($plans)->map(fn ($p, $key) => ['key' => $key, ...$p])->values(),
-            // Elegida con el primer pago; hasta entonces, null (el estudiante elige).
-            'modality' => $enrollment->payment_modality,
-            'total' => $enrollment->payment_modality ? $plan['total'] ?? null : null,
-            'validated' => round((float) $items->where('status', Payment::STATUS_VALIDATED)->sum('amount'), 2),
-            'outstanding' => $enrollment->payment_modality ? $this->payments->outstandingBalance($enrollment) : null,
-            'next_installment' => $enrollment->payment_modality ? $this->payments->nextInstallment($enrollment) : null,
-            'items' => $items->map(fn (Payment $p) => [
-                ...$p->only(['id', 'amount', 'status', 'payment_method', 'receipt_number', 'receipt_name', 'installment_number', 'total_installments', 'rejection_reason']),
-                'amount' => (float) $p->amount,
-                'created_at' => $p->created_at?->toIso8601String(),
-            ])->values(),
-        ];
     }
 }

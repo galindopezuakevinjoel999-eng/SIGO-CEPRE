@@ -9,7 +9,9 @@ use App\Http\Requests\Payment\ValidatePaymentRequest;
 use App\Models\Payment;
 use App\Services\PaymentService;
 use App\Services\PrivateFiles;
+use App\Support\EnrollmentPresenter;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -22,16 +24,56 @@ class PaymentController extends Controller
 
     /**
      * Listar pagos: admin/coordinador ven todos; el resto, solo los suyos (RF22).
+     *
+     * Filtros: status, semester_id (el de la matrícula) y q (nombre o DNI del
+     * estudiante, o N° de recibo). Los pendientes se listan del más antiguo al
+     * más reciente (orden de atención); el resto, los más recientes primero.
      */
     public function index(Request $request)
     {
-        $query = Payment::query();
+        $filters = $request->validate([
+            'status' => ['sometimes', Rule::in([Payment::STATUS_PENDING, Payment::STATUS_VALIDATED, Payment::STATUS_REJECTED])],
+            'semester_id' => ['sometimes', 'integer'],
+            'q' => ['sometimes', 'nullable', 'string', 'max:100'],
+        ]);
+
+        $query = Payment::with([
+            'student:id,name,email,dni',
+            'enrollment:id,semester_id,career_id,enrollment_code,payment_modality',
+            'enrollment.career:id,code,name',
+            'validator:id,name',
+        ]);
 
         if (Gate::denies('viewAll', Payment::class)) {
             $query->where('student_id', $request->user()->id);
         }
 
-        return response()->json($query->paginate(20));
+        $search = trim((string) ($filters['q'] ?? ''));
+
+        $query
+            ->when(isset($filters['status']), fn ($q) => $q->where('status', $filters['status']))
+            ->when(isset($filters['semester_id']), fn ($q) => $q->whereHas('enrollment', fn ($e) => $e->where('semester_id', $filters['semester_id'])))
+            ->when($search !== '', fn ($q) => $q->where(fn ($w) => $w
+                ->where('receipt_number', 'like', '%'.strtoupper(str_replace(' ', '', $search)).'%')
+                ->orWhereHas('student', fn ($s) => $s->where('name', 'like', "%{$search}%")->orWhere('dni', 'like', "%{$search}%"))));
+
+        ($filters['status'] ?? null) === Payment::STATUS_PENDING
+            ? $query->orderBy('created_at')->orderBy('id')
+            : $query->orderByDesc('created_at')->orderByDesc('id');
+
+        $page = $query->paginate(20)->withQueryString();
+
+        $page->getCollection()->transform(fn (Payment $p) => [
+            ...EnrollmentPresenter::payment($p),
+            'student' => $p->student?->only(['id', 'name', 'email', 'dni']),
+            'enrollment' => $p->enrollment ? [
+                ...$p->enrollment->only(['id', 'enrollment_code', 'payment_modality']),
+                'career' => $p->enrollment->career?->only(['id', 'code', 'name']),
+            ] : null,
+            'validator' => $p->validator?->only(['id', 'name']),
+        ]);
+
+        return response()->json($page);
     }
 
     /** Registrar un pago (estudiante con perfil completo). */

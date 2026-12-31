@@ -71,7 +71,7 @@ class StudentPortalTest extends TestCase
 
         $this->assertSame('pending', $enrollment['status']);
         $this->assertSame(3, $enrollment['current_step']);
-        $this->assertSame([['id' => 'abc', 'type' => 'dni', 'name' => 'dni.pdf']], $enrollment['documents']);
+        $this->assertSame([['id' => 'abc', 'type' => 'dni', 'name' => 'dni.pdf', 'mime' => null]], $enrollment['documents']);
     }
 
     public function test_antes_del_primer_pago_muestra_las_modalidades(): void

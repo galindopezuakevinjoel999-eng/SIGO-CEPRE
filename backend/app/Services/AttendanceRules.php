@@ -127,6 +127,22 @@ class AttendanceRules
         return $this->plannedCache["{$semester->id}:{$column}:{$value}"] ??= $this->countPlanned($semester, $column, $value);
     }
 
+    /** Días de clase del horario normalizados ("Miércoles" → "miercoles"). @return list<string> */
+    public static function scheduleDays(Schedule $schedule): array
+    {
+        return collect($schedule->days ?? [])
+            ->map(fn ($day) => Str::lower(Str::ascii((string) $day)))
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /** ¿El horario tiene clase ese día de la semana? */
+    public static function meetsOn(Schedule $schedule, \DateTimeInterface $date): bool
+    {
+        return in_array(self::DAY_NAMES[(int) $date->format('N')], self::scheduleDays($schedule), true);
+    }
+
     private function countPlanned(Semester $semester, string $column, int $value): int
     {
         $weekdays = collect(CarbonPeriod::create($semester->classes_start, $semester->classes_end))
@@ -134,10 +150,7 @@ class AttendanceRules
 
         return Schedule::where('semester_id', $semester->id)->where($column, $value)->get()
             ->filter(fn (Schedule $s) => $this->takesAttendance($s))
-            ->sum(fn (Schedule $s) => collect($s->days ?? [])
-                ->map(fn ($day) => Str::lower(Str::ascii((string) $day)))
-                ->unique()
-                ->sum(fn ($day) => $weekdays[$day] ?? 0));
+            ->sum(fn (Schedule $s) => collect(self::scheduleDays($s))->sum(fn ($day) => $weekdays[$day] ?? 0));
     }
 
     /**

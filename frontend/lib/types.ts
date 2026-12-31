@@ -65,9 +65,10 @@ export interface Enrollment {
   payment_modality: string | null;
   submitted_at: string | null;
   approved_at: string | null;
+  rejected_at?: string | null;
   career: { id: number; code: string; name: string; group: string } | null;
   classroom: { id: number; number: string } | null;
-  documents: { id: string; type: string; name: string }[];
+  documents: { id: string; type: string; name: string; mime?: string | null }[];
 }
 
 export type PaymentStatus = 'pending' | 'validated' | 'rejected';
@@ -90,8 +91,11 @@ export interface PaymentSummary {
     total_installments: number | null;
     rejection_reason: string | null;
     created_at: string | null;
+    validated_at?: string | null;
   }[];
 }
+
+export type PaymentItem = PaymentSummary['items'][number];
 
 /** Un registro de GET /api/attendance. */
 export interface AttendanceRecord {
@@ -218,4 +222,100 @@ export interface PublicHome extends CycleInfo {
   blocks: HomeBlock[];
   latest_news: NewsSummary[];
   announcements: Announcement[];
+}
+
+// ---------- Revisión (admin y coordinación) ----------
+
+/** Una fila de GET /api/enrollments. */
+export interface EnrollmentRow {
+  id: number;
+  status: EnrollmentStatus;
+  enrollment_code: string | null;
+  group: string | null;
+  certificate_status: Enrollment['certificate_status'];
+  payment_modality: string | null;
+  current_step: number | null;
+  validated_payments_count: number;
+  pending_payments_count: number;
+  submitted_at: string | null;
+  created_at: string | null;
+  student: { id: number; name: string; email: string; dni: string | null } | null;
+  career: { id: number; code: string; name: string; group: string } | null;
+  classroom: { id: number; number: string } | null;
+  semester: { id: number; code: string; name: string } | null;
+}
+
+/** GET /api/enrollments/{id}. */
+export interface EnrollmentDetail extends Enrollment {
+  certificate_delivered_at: string | null;
+  student: { id: number; name: string; email: string; dni: string | null; phone: string | null; student_status: User['student_status'] } | null;
+  semester: { id: number; code: string; name: string } | null;
+  payments: PaymentSummary;
+  can_approve: boolean;
+}
+
+/** Una fila de GET /api/payments. */
+export interface PaymentRow extends PaymentItem {
+  student: { id: number; name: string; email: string; dni: string | null } | null;
+  enrollment: { id: number; enrollment_code: string | null; payment_modality: string | null; career: { id: number; code: string; name: string } | null } | null;
+  validator: { id: number; name: string } | null;
+}
+
+export interface Classroom {
+  id: number;
+  number: string;
+  name: string | null;
+  capacity: number | null;
+}
+
+export interface CareerOption {
+  id: number;
+  code: string;
+  name: string;
+  group: string;
+}
+
+export interface SemesterInfo {
+  id: number;
+  code: string;
+  name: string;
+}
+
+// ---------- Pasar lista ----------
+
+export interface ScheduleInfo {
+  id: number;
+  days: string[];
+  start_time: string | null;
+  end_time: string | null;
+  course: { id: number; code: string; name: string } | null;
+  classroom: { id: number; number: string } | null;
+  career: { id: number; code: string; name: string } | null;
+  teacher: { id: number; name: string } | null;
+}
+
+/** GET /api/attendance/sessions. */
+export interface AttendanceSessions {
+  date: string;
+  semester: (SemesterInfo & { classes_start: string | null; classes_end: string | null }) | null;
+  sessions: (ScheduleInfo & { students: number; recorded: number; can_edit: boolean; problem: string | null })[];
+}
+
+export type AttendanceStatus = 'present' | 'late' | 'absent';
+
+/** GET /api/attendance/sheet. */
+export interface AttendanceSheet {
+  date: string;
+  schedule: ScheduleInfo;
+  can_edit: boolean;
+  problem: string | null;
+  students: {
+    student_id: number;
+    name: string;
+    dni: string | null;
+    enrollment_code: string | null;
+    student_status: User['student_status'];
+    absences: number;
+    attendance: { id: number; status: AttendanceStatus; remarks: string | null } | null;
+  }[];
 }
