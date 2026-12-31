@@ -319,3 +319,76 @@ export interface AttendanceSheet {
     attendance: { id: number; status: AttendanceStatus; remarks: string | null } | null;
   }[];
 }
+
+// ---------- Exámenes (admin y coordinación) ----------
+
+export interface Exam {
+  id: number;
+  name: string;
+  exam_number: 1 | 2;
+  date: string;
+  total_questions: number;
+  points_correct: number;
+  points_wrong: number;
+  points_blank: number;
+  status: 'draft' | 'published';
+  results_imported_at: string | null;
+  published_at: string | null;
+  results_count?: number;
+  semester: SemesterInfo | null;
+}
+
+/** GET /api/exams/{id}/answer-keys. */
+export interface AnswerKeySummary {
+  questions: number;
+  tiebreak_questions: number[];
+  keys: { group: string; theme: string; questions: number; complete: boolean }[];
+}
+
+/** Informe de POST /api/exams/{id}/import. */
+export interface ImportReport {
+  total_rows: number;
+  imported: number;
+  not_found: { line: number; identifier: string }[];
+  errors: { line: number; identifier: string; errors: string[] }[];
+}
+
+/** Una fila de GET /api/exams/{id}/results. */
+export interface ExamResultRow {
+  id: number;
+  theme: string;
+  group: string | null;
+  correct: number;
+  wrong: number;
+  blank: number;
+  score: number;
+  tiebreak_correct: number | null;
+  rank: number | null;
+  rank_in_group: number | null;
+  rank_in_career: number | null;
+  student: { id: number; name: string; dni: string | null } | null;
+  career: { id: number; code: string; name: string; group: string } | null;
+}
+
+/** GET /api/semesters/{id}/final-results. */
+export interface FinalResults {
+  semester: SemesterInfo;
+  policy: { key: string; description: string };
+  min_score: number;
+  exams: Record<'1' | '2', { id: number; name: string; exam_number: number; status: Exam['status'] } | null>;
+  careers: { career: CareerOption; vacancies: number; admitted: number; tie_at_cutoff: boolean }[];
+  students: {
+    student: { id: number; name: string; dni: string | null } | null;
+    enrollment_code: string | null;
+    career: CareerOption | null;
+    group: string | null;
+    exam_1: number | null;
+    exam_2: number | null;
+    tiebreak_correct: number | null;
+    final_score: number | null;
+    rank_in_career: number | null;
+    admitted: boolean;
+    condition: string;
+    reason: string | null;
+  }[];
+}

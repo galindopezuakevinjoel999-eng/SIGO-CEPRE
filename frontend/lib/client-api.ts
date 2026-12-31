@@ -8,6 +8,8 @@ export class ClientApiError extends Error {
     public readonly status: number,
     message: string,
     public readonly errors: Record<string, string[]> = {},
+    /** Cuerpo completo de la respuesta (p. ej. el informe de una importación fallida). */
+    public readonly data: Record<string, unknown> = {},
   ) {
     super(message);
   }
@@ -49,7 +51,7 @@ export async function api<T>(path: string, { json, form, headers, ...init }: Opt
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new ClientApiError(res.status, data.message ?? `Error ${res.status}`, data.errors);
+    throw new ClientApiError(res.status, data.message ?? `Error ${res.status}`, data.errors, data);
   }
 
   return data as T;

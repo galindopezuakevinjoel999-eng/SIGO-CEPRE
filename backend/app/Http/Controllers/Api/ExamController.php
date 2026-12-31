@@ -116,15 +116,16 @@ class ExamController extends Controller
         ]);
     }
 
-    /** Ranking del examen (admin y coordinador), con filtro opcional ?group=A. */
+    /** Ranking del examen (admin y coordinador), con filtros opcionales ?group=A y ?career_id=. */
     public function results(Request $request, Exam $exam)
     {
         Gate::authorize('view', $exam);
 
         return response()->json(
             $exam->results()
-                ->with('student:id,name,dni')
+                ->with(['student:id,name,dni', 'career:id,code,name,group'])
                 ->when($request->filled('group'), fn ($q) => $q->where('group', strtoupper($request->input('group'))))
+                ->when($request->filled('career_id'), fn ($q) => $q->where('career_id', $request->integer('career_id')))
                 ->orderBy('rank')
                 ->orderBy('id')
                 ->paginate(100)

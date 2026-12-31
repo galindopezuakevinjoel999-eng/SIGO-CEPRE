@@ -96,6 +96,12 @@ class ExamRankingTest extends TestCase
         $this->assertSame([2, 1], $ranks['70000001']); // 2.º general, 1.º en Sistemas
         $this->assertSame([1, 1], $ranks['70000002']);
         $this->assertSame([3, 2], $ranks['70000003']);
+
+        // Filtro por carrera, con la carrera en cada fila.
+        $this->actingAs($this->admin)
+            ->getJson("/api/exams/{$this->exam->id}/results?career_id={$sis->id}")
+            ->assertJsonPath('data.*.student.dni', ['70000001', '70000003'])
+            ->assertJsonPath('data.0.career.code', 'SIS');
     }
 
     public function test_cambiar_los_puntos_recalcula_puntajes_por_curso_y_ranking(): void

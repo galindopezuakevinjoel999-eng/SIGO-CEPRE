@@ -31,7 +31,7 @@ export const NAVIGATION: Record<Role, NavItem[]> = {
     { label: 'Inscripciones', href: '/panel/inscripciones', ready: true },
     { label: 'Pagos', href: '/panel/pagos', ready: true },
     { label: 'Asistencia', href: '/panel/asistencia', ready: true },
-    { label: 'Exámenes', href: '/panel/examenes', ready: false },
+    { label: 'Exámenes', href: '/panel/examenes', ready: true },
     { label: 'Reportes', href: '/panel/reportes', ready: false },
   ],
   admin: [
@@ -41,7 +41,7 @@ export const NAVIGATION: Record<Role, NavItem[]> = {
     { label: 'Asistencia', href: '/panel/asistencia', ready: true },
     { label: 'Ciclos y vacantes', href: '/panel/ciclos', ready: false },
     { label: 'Horarios', href: '/panel/horarios', ready: false },
-    { label: 'Exámenes', href: '/panel/examenes', ready: false },
+    { label: 'Exámenes', href: '/panel/examenes', ready: true },
     { label: 'Reportes', href: '/panel/reportes', ready: false },
     { label: 'Contenido público', href: '/panel/contenido', ready: false },
     { label: 'Usuarios', href: '/panel/usuarios', ready: false },

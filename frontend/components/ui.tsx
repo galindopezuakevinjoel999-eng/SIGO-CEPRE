@@ -132,3 +132,8 @@ export function Tabs({ items }: { items: { href: string; label: string; active: 
     </nav>
   );
 }
+
+export const EXAM_STATUS: Record<string, { label: string; tone: Tone }> = {
+  draft: { label: 'Borrador', tone: 'warning' },
+  published: { label: 'Publicado', tone: 'success' },
+};
